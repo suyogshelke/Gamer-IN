@@ -1,0 +1,191 @@
+import { useState, useRef } from 'react';
+import Page from '../components/Page.jsx';
+import Avatar from '../components/Avatar.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
+import { usersApi, authApi } from '../services/endpoints.js';
+import { PLATFORMS, GENRES, ACCENTS, PLATFORM_EMOJI, gradientFor } from '../utils/constants.js';
+import { mediaUrl } from '../utils/format.js';
+
+function Section({ title, desc, children }) {
+  return (
+    <div className="card card-pad mb-16">
+      <h3 style={{ fontSize: 16 }}>{title}</h3>
+      {desc && <p className="text-sm dim mb-16" style={{ marginTop: 2 }}>{desc}</p>}
+      {children}
+    </div>
+  );
+}
+
+export default function Settings() {
+  const { user, setUser, patchUser, logout } = useAuth();
+  const toast = useToast();
+  const avatarRef = useRef(null);
+  const bannerRef = useRef(null);
+
+  const [form, setForm] = useState({
+    displayName: user.displayName || '',
+    bio: user.bio || '',
+    location: user.location || '',
+    platforms: user.platforms || [],
+    genres: user.genres || [],
+    accent: user.accent || 'violet',
+    links: { youtube: '', twitch: '', discord: '', steam: '', ...(user.links || {}) },
+  });
+  const [saving, setSaving] = useState(false);
+  const [pw, setPw] = useState({ currentPassword: '', newPassword: '' });
+  const [pwBusy, setPwBusy] = useState(false);
+
+  const toggle = (key, val) => setForm((f) => ({
+    ...f,
+    [key]: f[key].includes(val) ? f[key].filter((x) => x !== val) : [...f[key], val],
+  }));
+
+  const save = async () => {
+    setSaving(true);
+    try {
+      const { user: updated } = await usersApi.updateProfile(form);
+      setUser(updated);
+      toast.success('Profile updated');
+    } catch (err) {
+      toast.error(err.message || 'Could not save');
+    } finally { setSaving(false); }
+  };
+
+  const upload = async (kind, file) => {
+    if (!file) return;
+    const fd = new FormData();
+    fd.append(kind, file);
+    try {
+      const res = kind === 'avatar' ? await usersApi.updateAvatar(fd) : await usersApi.updateBanner(fd);
+      patchUser({ [kind]: res[kind] });
+      toast.success(`${kind === 'avatar' ? 'Avatar' : 'Banner'} updated`);
+    } catch (err) {
+      toast.error(err.message || 'Upload failed');
+    }
+  };
+
+  const changePassword = async () => {
+    if (pw.newPassword.length < 6) return toast.error('New password must be at least 6 characters');
+    setPwBusy(true);
+    try {
+      await authApi.changePassword(pw);
+      setPw({ currentPassword: '', newPassword: '' });
+      toast.success('Password changed');
+    } catch (err) {
+      toast.error(err.message || 'Could not change password');
+    } finally { setPwBusy(false); }
+  };
+
+  const setAccent = (accent) => {
+    setForm((f) => ({ ...f, accent }));
+    patchUser({ accent }); // live-preview the accent on the shell
+  };
+
+  return (
+    <Page title="Settings" noRail>
+      <div style={{ maxWidth: 680 }}>
+        <Section title="Profile picture & banner">
+          <div
+            className="cover"
+            style={{
+              height: 120, borderRadius: 'var(--r-lg)', marginBottom: 16,
+              background: user.banner ? undefined : gradientFor(user.username),
+            }}
+          >
+            {user.banner && <img src={mediaUrl(user.banner)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+          </div>
+          <div className="row gap-16" style={{ alignItems: 'center' }}>
+            <Avatar user={user} size={72} link={false} />
+            <div className="row gap-8">
+              <button className="btn btn-outline btn-sm" onClick={() => avatarRef.current?.click()}>Change avatar</button>
+              <button className="btn btn-outline btn-sm" onClick={() => bannerRef.current?.click()}>Change banner</button>
+            </div>
+          </div>
+          <input ref={avatarRef} type="file" accept="image/*" hidden onChange={(e) => { upload('avatar', e.target.files[0]); e.target.value = ''; }} />
+          <input ref={bannerRef} type="file" accept="image/*" hidden onChange={(e) => { upload('banner', e.target.files[0]); e.target.value = ''; }} />
+        </Section>
+
+        <Section title="About you">
+          <div className="field">
+            <label className="label">Display name</label>
+            <input className="input" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
+          </div>
+          <div className="field">
+            <label className="label">Bio</label>
+            <textarea className="textarea" maxLength={280} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="Tell other gamers about yourself…" />
+          </div>
+          <div className="field" style={{ marginBottom: 0 }}>
+            <label className="label">Location</label>
+            <input className="input" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="e.g. Mumbai, India" />
+          </div>
+        </Section>
+
+        <Section title="Platforms" desc="Which platforms do you play on?">
+          <div className="row gap-8 wrap">
+            {PLATFORMS.map((p) => (
+              <button key={p} className={`chip ${form.platforms.includes(p) ? 'chip-accent' : ''}`} onClick={() => toggle('platforms', p)}>
+                {PLATFORM_EMOJI[p]} {p}
+              </button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Favorite genres">
+          <div className="row gap-8 wrap">
+            {GENRES.map((g) => (
+              <button key={g} className={`chip ${form.genres.includes(g) ? 'chip-accent' : ''}`} onClick={() => toggle('genres', g)}>{g}</button>
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Accent color" desc="Personalize your GameRIN theme.">
+          <div className="row gap-8 wrap">
+            {ACCENTS.map((a) => (
+              <button
+                key={a.key}
+                onClick={() => setAccent(a.key)}
+                title={a.label}
+                style={{
+                  width: 34, height: 34, borderRadius: 10, background: a.color,
+                  border: form.accent === a.key ? '3px solid var(--text)' : '3px solid transparent',
+                  cursor: 'pointer',
+                }}
+              />
+            ))}
+          </div>
+        </Section>
+
+        <Section title="Links">
+          {['youtube', 'twitch', 'discord', 'steam'].map((k) => (
+            <div className="field" key={k}>
+              <label className="label" style={{ textTransform: 'capitalize' }}>{k}</label>
+              <input className="input" value={form.links[k] || ''} onChange={(e) => setForm({ ...form, links: { ...form.links, [k]: e.target.value } })} placeholder={`${k} username or URL`} />
+            </div>
+          ))}
+          <button className="btn btn-primary" onClick={save} disabled={saving}>
+            {saving ? 'Saving…' : 'Save profile'}
+          </button>
+        </Section>
+
+        <Section title="Change password">
+          <div className="field">
+            <label className="label">Current password</label>
+            <input className="input" type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
+          </div>
+          <div className="field">
+            <label className="label">New password</label>
+            <input className="input" type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} />
+          </div>
+          <button className="btn btn-outline" onClick={changePassword} disabled={pwBusy}>
+            {pwBusy ? 'Updating…' : 'Change password'}
+          </button>
+        </Section>
+
+        <Section title="Account">
+          <button className="btn btn-outline" style={{ color: 'var(--danger)' }} onClick={logout}>Sign out</button>
+        </Section>
+      </div>
+    </Page>
+  );
+}

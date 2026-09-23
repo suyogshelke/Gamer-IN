@@ -1,0 +1,47 @@
+import { Router } from 'express';
+import { body } from 'express-validator';
+import * as users from '../controllers/userController.js';
+import * as follows from '../controllers/followController.js';
+import { protect, optionalAuth } from '../middleware/auth.js';
+import validate from '../middleware/validate.js';
+import { uploadAvatar, uploadBanner } from '../middleware/upload.js';
+
+const router = Router();
+
+const profileRules = [
+  body('displayName').optional().trim().isLength({ max: 40 }).withMessage('Display name is too long'),
+  body('bio').optional().trim().isLength({ max: 300 }).withMessage('Bio must be 300 characters or fewer'),
+  body('location').optional().trim().isLength({ max: 60 }).withMessage('Location is too long'),
+  body('platforms').optional().isArray().withMessage('Platforms must be a list'),
+  body('genres').optional().isArray().withMessage('Genres must be a list'),
+];
+
+// --- Discovery (literal paths must be declared before /:username) ---------
+router.get('/suggested', optionalAuth, users.getSuggestedUsers);
+router.get('/creators', optionalAuth, users.getCreators);
+
+// --- The signed-in user's own profile ------------------------------------
+router.put('/me', protect, profileRules, validate, users.updateProfile);
+router.put('/me/avatar', protect, uploadAvatar, users.updateAvatar);
+router.put('/me/banner', protect, uploadBanner, users.updateBanner);
+
+// Gaming identity
+router.post('/me/favorites/:gameId', protect, users.addFavoriteGame);
+router.delete('/me/favorites/:gameId', protect, users.removeFavoriteGame);
+router.put('/me/currently-playing', protect, users.setCurrentlyPlaying);
+router.delete('/me/currently-playing', protect, users.clearCurrentlyPlaying);
+
+// --- Follow graph (by id, because it acts on a specific user record) -----
+router.post('/:id/follow', protect, follows.followUser);
+router.delete('/:id/follow', protect, follows.unfollowUser);
+
+// --- Public profile reads (by username, because that's what URLs show) ---
+router.get('/:username', optionalAuth, users.getProfile);
+router.get('/:username/posts', optionalAuth, users.getUserPosts);
+router.get('/:username/followers', optionalAuth, follows.getFollowers);
+router.get('/:username/following', optionalAuth, follows.getFollowing);
+router.get('/:username/achievements', optionalAuth, users.getUserAchievements);
+router.get('/:username/communities', optionalAuth, users.getUserCommunities);
+router.get('/:username/activity', optionalAuth, users.getUserActivity);
+
+export default router;

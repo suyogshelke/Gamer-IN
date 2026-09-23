@@ -1,0 +1,61 @@
+import { User } from '../models/index.js';
+import { verifyToken, extractBearer } from '../utils/token.js';
+import ApiError from '../utils/ApiError.js';
+import asyncHandler from '../utils/asyncHandler.js';
+
+/**
+ * Require a signed-in user. Attaches req.user (a Mongoose document).
+ */
+export const protect = asyncHandler(async (req, res, next) => {
+  const token = extractBearer(req);
+  if (!token) throw ApiError.unauthorized('No token provided - please sign in');
+
+  let payload;
+  try {
+    payload = verifyToken(token);
+  } catch (err) {
+    if (err.name === 'TokenExpiredError') {
+      throw ApiError.unauthorized('Your session expired - please sign in again');
+    }
+    throw ApiError.unauthorized('Invalid token');
+  }
+
+  const user = await User.findById(payload.sub);
+  if (!user) throw ApiError.unauthorized('This account no longer exists');
+
+  req.user = user;
+  req.userId = String(user._id);
+  next();
+});
+
+/**
+ * Attach req.user when a valid token is present, but don't fail without one.
+ * Used by feed/profile endpoints so they can tell you which posts *you* liked
+ * while still serving logged-out visitors.
+ */
+export const optionalAuth = asyncHandler(async (req, res, next) => {
+  const token = extractBearer(req);
+  if (!token) return next();
+  try {
+    const payload = verifyToken(token);
+    const user = await User.findById(payload.sub);
+    if (user) {
+      req.user = user;
+      req.userId = String(user._id);
+    }
+  } catch {
+    // A bad token on an optional route is simply treated as "not signed in".
+  }
+  next();
+});
+
+/** Restrict a route to certain roles: requireRole('admin') */
+export const requireRole = (...roles) => (req, res, next) => {
+  if (!req.user) return next(ApiError.unauthorized());
+  if (!roles.includes(req.user.role)) {
+    return next(ApiError.forbidden('You do not have permission for this action'));
+  }
+  next();
+};
+
+export default { protect, optionalAuth, requireRole };

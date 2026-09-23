@@ -1,0 +1,73 @@
+/**
+ * Shared vocabulary for GameRIN. The frontend mirrors these in
+ * frontend/src/utils/constants.js - keep the two in sync.
+ */
+
+export const PLATFORMS = ['PC', 'PlayStation', 'Xbox', 'Nintendo', 'Mobile'];
+
+export const GENRES = [
+  'FPS',
+  'Racing',
+  'RPG',
+  'Open World',
+  'Horror',
+  'Simulation',
+  'Battle Royale',
+  'Sports',
+  'Strategy',
+  'Fighting',
+  'MOBA',
+  'Sandbox',
+  'Adventure',
+  'Survival',
+];
+
+/** post = text/image update, clip = short gameplay video (reel), achievement = unlock brag */
+export const POST_KINDS = ['post', 'clip', 'achievement'];
+
+export const VISIBILITY = ['public', 'followers', 'community'];
+
+export const COMMUNITY_TYPES = ['game', 'platform', 'genre'];
+
+export const COMMUNITY_ROLES = ['member', 'moderator', 'owner'];
+
+export const NOTIFICATION_TYPES = [
+  'like',
+  'comment',
+  'reply',
+  'follow',
+  'achievement',
+  'community_post',
+  'mention',
+];
+
+export const ACHIEVEMENT_CATEGORIES = ['social', 'content', 'community', 'gaming', 'milestone'];
+
+export const ACHIEVEMENT_RARITIES = ['common', 'rare', 'epic', 'legendary'];
+
+/** Reputation awarded for each action. Tuned so posting beats spam-liking. */
+export const REPUTATION = {
+  POST_CREATED: 5,
+  CLIP_CREATED: 8,
+  LIKE_RECEIVED: 2,
+  COMMENT_RECEIVED: 3,
+  FOLLOWER_GAINED: 10,
+  ACHIEVEMENT_UNLOCKED: 25,
+  COMMUNITY_JOINED: 2,
+};
+
+export const USER_ROLES = ['user', 'creator', 'admin'];
+
+export default {
+  PLATFORMS,
+  GENRES,
+  POST_KINDS,
+  VISIBILITY,
+  COMMUNITY_TYPES,
+  COMMUNITY_ROLES,
+  NOTIFICATION_TYPES,
+  ACHIEVEMENT_CATEGORIES,
+  ACHIEVEMENT_RARITIES,
+  REPUTATION,
+  USER_ROLES,
+};

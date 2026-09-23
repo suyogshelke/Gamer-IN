@@ -1,0 +1,487 @@
+import mongoose from 'mongoose';
+import {
+  User,
+  Post,
+  Comment,
+  Follow,
+  Game,
+  CommunityMember,
+  UserAchievement,
+} from '../models/index.js';
+import ApiError from '../utils/ApiError.js';
+import asyncHandler from '../utils/asyncHandler.js';
+import { getPagination, buildPage } from '../utils/paginate.js';
+import { removeUpload } from '../utils/files.js';
+import { fileToUrl } from '../middleware/upload.js';
+import { PLATFORMS, GENRES } from '../utils/constants.js';
+import {
+  POST_POPULATE,
+  decoratePosts,
+  visibilityFilter,
+} from '../services/feedService.js';
+import { recordActivity } from '../services/progressionService.js';
+
+/** Look a user up by username (the public identifier used in URLs). */
+async function findByUsername(username) {
+  const user = await User.findOne({ username: String(username || '').toLowerCase() }).populate([
+    { path: 'favoriteGames', select: 'title slug shortName cover platforms genres' },
+    { path: 'currentlyPlaying.game', select: 'title slug shortName cover platforms' },
+  ]);
+  if (!user) throw ApiError.notFound('No gamer found with that username');
+  return user;
+}
+
+/**
+ * GET /api/users/:username
+ * The gamer profile: identity, platforms, currently playing, favourites, counts.
+ */
+export const getProfile = asyncHandler(async (req, res) => {
+  const user = await findByUsername(req.params.username);
+  const viewerId = req.userId;
+  const isSelf = Boolean(viewerId && String(viewerId) === String(user._id));
+
+  let isFollowing = false;
+  let followsYou = false;
+  if (viewerId && !isSelf) {
+    const [a, b] = await Promise.all([
+      Follow.exists({ follower: viewerId, following: user._id }),
+      Follow.exists({ follower: user._id, following: viewerId }),
+    ]);
+    isFollowing = Boolean(a);
+    followsYou = Boolean(b);
+  }
+
+  res.json({
+    success: true,
+    data: {
+      user: { ...user.toPublicJSON(), isFollowing, followsYou, isSelf },
+    },
+  });
+});
+
+/**
+ * GET /api/users/:username/posts
+ * Respects visibility: followers-only posts are hidden unless you follow them.
+ */
+export const getUserPosts = asyncHandler(async (req, res) => {
+  const user = await User.findOne({ username: String(req.params.username).toLowerCase() })
+    .select('_id')
+    .lean();
+  if (!user) throw ApiError.notFound('No gamer found with that username');
+
+  const viewerId = req.userId;
+  const isSelf = Boolean(viewerId && String(viewerId) === String(user._id));
+  const isFollowing = viewerId && !isSelf
+    ? Boolean(await Follow.exists({ follower: viewerId, following: user._id }))
+    : false;
+
+  const { page, limit, skip } = getPagination(req.query);
+  const filter = {
+    author: user._id,
+    ...visibilityFilter(viewerId, { isSelf, isFollowing }),
+  };
+  if (req.query.kind) filter.kind = req.query.kind;
+
+  const [posts, total] = await Promise.all([
+    Post.find(filter)
+      .sort({ isPinned: -1, createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .populate(POST_POPULATE)
+      .lean(),
+    Post.countDocuments(filter),
+  ]);
+
+  res.json({
+    success: true,
+    data: buildPage({ items: await decoratePosts(posts, viewerId), total, page, limit }),
+  });
+});
+
+/**
+ * PUT /api/users/me
+ * Whitelisted profile fields only - never trust req.body wholesale.
+ */
+export const updateProfile = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.userId);
+  if (!user) throw ApiError.unauthorized();
+
+  const { displayName, bio, location, platforms, genres, accent, links } = req.body;
+
+  if (displayName !== undefined) user.displayName = displayName;
+  if (bio !== undefined) user.bio = bio;
+  if (location !== undefined) user.location = location;
+  if (accent !== undefined) user.accent = accent;
+
+  if (Array.isArray(platforms)) {
+    user.platforms = [...new Set(platforms.filter((p) => PLATFORMS.includes(p)))];
+  }
+  if (Array.isArray(genres)) {
+    user.genres = [...new Set(genres.filter((g) => GENRES.includes(g)))];
+  }
+  if (links && typeof links === 'object') {
+    for (const key of ['youtube', 'twitch', 'discord', 'steam', 'x', 'instagram']) {
+      if (links[key] !== undefined) user.links[key] = String(links[key]).trim();
+    }
+  }
+
+  await user.save();
+  await user.populate([
+    { path: 'favoriteGames', select: 'title slug shortName cover platforms genres' },
+    { path: 'currentlyPlaying.game', select: 'title slug shortName cover platforms' },
+  ]);
+
+  res.json({ success: true, data: { user: user.toPublicJSON() } });
+});
+
+/** PUT /api/users/me/avatar  (multipart: avatar) */
+export const updateAvatar = asyncHandler(async (req, res) => {
+  if (!req.file) throw ApiError.badRequest('No image uploaded');
+  const user = await User.findById(req.userId);
+  if (!user) throw ApiError.unauthorized();
+
+  const previous = user.avatar;
+  user.avatar = fileToUrl(req.file, 'avatars');
+  await user.save();
+  if (previous) await removeUpload(previous);
+
+  res.json({ success: true, data: { avatar: user.avatar } });
+});
+
+/** PUT /api/users/me/banner  (multipart: banner) */
+export const updateBanner = asyncHandler(async (req, res) => {
+  if (!req.file) throw ApiError.badRequest('No image uploaded');
+  const user = await User.findById(req.userId);
+  if (!user) throw ApiError.unauthorized();
+
+  const previous = user.banner;
+  user.banner = fileToUrl(req.file, 'banners');
+  await user.save();
+  if (previous) await removeUpload(previous);
+
+  res.json({ success: true, data: { banner: user.banner } });
+});
+
+// ---------------------------------------------------------------------------
+// Gaming identity: favourite games and currently playing
+// ---------------------------------------------------------------------------
+
+/** POST /api/users/me/favorites/:gameId */
+export const addFavoriteGame = asyncHandler(async (req, res) => {
+  const { gameId } = req.params;
+  if (!mongoose.isValidObjectId(gameId)) throw ApiError.badRequest('Invalid game id');
+
+  const game = await Game.findById(gameId).select('_id');
+  if (!game) throw ApiError.notFound('Game not found');
+
+  const user = await User.findById(req.userId);
+  if (user.favoriteGames.length >= 20) {
+    throw ApiError.badRequest('You can keep up to 20 favourite games');
+  }
+  const already = user.favoriteGames.some((g) => String(g) === String(gameId));
+  if (already) throw ApiError.conflict('That game is already in your favourites');
+
+  user.favoriteGames.push(game._id);
+  user.counts.games = user.favoriteGames.length;
+  await user.save();
+
+  await Game.findByIdAndUpdate(gameId, { $inc: { 'counts.players': 1 } });
+  await recordActivity(req.userId, { reputation: 0 });
+
+  await user.populate({ path: 'favoriteGames', select: 'title slug shortName cover platforms genres' });
+  res.json({ success: true, data: { favoriteGames: user.favoriteGames } });
+});
+
+/** DELETE /api/users/me/favorites/:gameId */
+export const removeFavoriteGame = asyncHandler(async (req, res) => {
+  const { gameId } = req.params;
+  const user = await User.findById(req.userId);
+  const before = user.favoriteGames.length;
+  user.favoriteGames = user.favoriteGames.filter((g) => String(g) !== String(gameId));
+  if (user.favoriteGames.length === before) throw ApiError.notFound('That game is not in your favourites');
+
+  user.counts.games = user.favoriteGames.length;
+  await user.save();
+  await Game.findByIdAndUpdate(gameId, { $inc: { 'counts.players': -1 } });
+
+  await user.populate({ path: 'favoriteGames', select: 'title slug shortName cover platforms genres' });
+  res.json({ success: true, data: { favoriteGames: user.favoriteGames } });
+});
+
+/** PUT /api/users/me/currently-playing  { gameId, platform, note } */
+export const setCurrentlyPlaying = asyncHandler(async (req, res) => {
+  const { gameId, platform, note } = req.body;
+  if (!mongoose.isValidObjectId(gameId)) throw ApiError.badRequest('Invalid game id');
+
+  const game = await Game.findById(gameId).select('_id');
+  if (!game) throw ApiError.notFound('Game not found');
+  if (platform && !PLATFORMS.includes(platform)) throw ApiError.badRequest('Unknown platform');
+
+  const user = await User.findById(req.userId);
+  user.currentlyPlaying = { game: game._id, platform, note: note || '', since: new Date() };
+  await user.save();
+
+  await user.populate({ path: 'currentlyPlaying.game', select: 'title slug shortName cover platforms' });
+  res.json({ success: true, data: { currentlyPlaying: user.currentlyPlaying } });
+});
+
+/** DELETE /api/users/me/currently-playing */
+export const clearCurrentlyPlaying = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.userId);
+  user.currentlyPlaying = { game: null, platform: undefined, note: '', since: null };
+  await user.save();
+  res.json({ success: true, data: { currentlyPlaying: null } });
+});
+
+// ---------------------------------------------------------------------------
+// Discovery
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/users/suggested
+ * "Gamers you might know": people who share your platforms or favourite games,
+ * that you don't already follow. Falls back to top reputation for new accounts
+ * so the panel is never empty.
+ */
+export const getSuggestedUsers = asyncHandler(async (req, res) => {
+  const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 6));
+  const viewerId = req.userId;
+
+  const exclude = [];
+  let me = null;
+  if (viewerId) {
+    me = await User.findById(viewerId).select('platforms genres favoriteGames').lean();
+    const following = await Follow.find({ follower: viewerId }).select('following').lean();
+    exclude.push(new mongoose.Types.ObjectId(viewerId), ...following.map((f) => f.following));
+  }
+
+  const base = exclude.length ? { _id: { $nin: exclude } } : {};
+
+  let users = [];
+  if (me && (me.platforms?.length || me.favoriteGames?.length || me.genres?.length)) {
+    users = await User.find({
+      ...base,
+      $or: [
+        { platforms: { $in: me.platforms || [] } },
+        { favoriteGames: { $in: me.favoriteGames || [] } },
+        { genres: { $in: me.genres || [] } },
+      ],
+    })
+      .sort({ reputation: -1 })
+      .limit(limit)
+      .lean();
+  }
+
+  if (users.length < limit) {
+    const seen = new Set(users.map((u) => String(u._id)));
+    const filler = await User.find({
+      ...base,
+      _id: { $nin: [...exclude, ...users.map((u) => u._id)] },
+    })
+      .sort({ reputation: -1, createdAt: -1 })
+      .limit(limit - users.length)
+      .lean();
+    users = users.concat(filler.filter((u) => !seen.has(String(u._id))));
+  }
+
+  res.json({ success: true, data: { items: users.map(toCard) } });
+});
+
+/**
+ * GET /api/users/creators
+ * Creator profiles and the reputation leaderboard behind the "Creators" page.
+ */
+export const getCreators = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = getPagination(req.query, { defaultLimit: 24 });
+  const filter = {};
+  if (req.query.creatorsOnly === 'true') filter.isCreator = true;
+  if (req.query.platform) filter.platforms = req.query.platform;
+
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({ reputation: -1, 'counts.followers': -1 }).skip(skip).limit(limit).lean(),
+    User.countDocuments(filter),
+  ]);
+
+  // Mark which of these the viewer already follows so buttons render correctly.
+  let followingSet = new Set();
+  if (req.userId) {
+    const rows = await Follow.find({
+      follower: req.userId,
+      following: { $in: users.map((u) => u._id) },
+    })
+      .select('following')
+      .lean();
+    followingSet = new Set(rows.map((r) => String(r.following)));
+  }
+
+  const items = users.map((u, i) => ({
+    ...toCard(u),
+    rank: skip + i + 1,
+    counts: u.counts,
+    bio: u.bio,
+    platforms: u.platforms,
+    isFollowing: followingSet.has(String(u._id)),
+  }));
+
+  res.json({ success: true, data: buildPage({ items, total, page, limit }) });
+});
+
+/** GET /api/users/:username/achievements */
+export const getUserAchievements = asyncHandler(async (req, res) => {
+  const user = await User.findOne({ username: String(req.params.username).toLowerCase() })
+    .select('_id username')
+    .lean();
+  if (!user) throw ApiError.notFound('No gamer found with that username');
+
+  const rows = await UserAchievement.find({ user: user._id })
+    .sort({ unlockedAt: -1 })
+    .populate('achievement')
+    .lean();
+
+  res.json({
+    success: true,
+    data: {
+      items: rows
+        .filter((r) => r.achievement)
+        .map((r) => ({
+          ...r.achievement,
+          unlockedAt: r.unlockedAt,
+          progress: r.progress,
+          unlocked: true,
+        })),
+    },
+  });
+});
+
+/** GET /api/users/:username/communities */
+export const getUserCommunities = asyncHandler(async (req, res) => {
+  const user = await User.findOne({ username: String(req.params.username).toLowerCase() })
+    .select('_id')
+    .lean();
+  if (!user) throw ApiError.notFound('No gamer found with that username');
+
+  const rows = await CommunityMember.find({ user: user._id })
+    .sort({ joinedAt: -1 })
+    .populate({ path: 'community', select: 'name slug type emoji icon counts isOfficial' })
+    .lean();
+
+  res.json({
+    success: true,
+    data: {
+      items: rows
+        .filter((r) => r.community)
+        .map((r) => ({ ...r.community, role: r.role, joinedAt: r.joinedAt })),
+    },
+  });
+});
+
+/**
+ * GET /api/users/:username/activity
+ * A merged timeline of posts, comments, achievement unlocks and new follows.
+ * Each source is queried with a small limit, then merged and sorted in memory -
+ * far simpler than a $unionWith aggregation and fast enough at this scale.
+ */
+export const getUserActivity = asyncHandler(async (req, res) => {
+  const user = await User.findOne({ username: String(req.params.username).toLowerCase() })
+    .select('_id')
+    .lean();
+  if (!user) throw ApiError.notFound('No gamer found with that username');
+
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 25));
+
+  const [posts, comments, unlocks, follows, joins] = await Promise.all([
+    Post.find({ author: user._id, visibility: 'public' })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .select('content kind createdAt game')
+      .populate({ path: 'game', select: 'title slug' })
+      .lean(),
+    Comment.find({ author: user._id })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .select('content post createdAt')
+      .lean(),
+    UserAchievement.find({ user: user._id })
+      .sort({ unlockedAt: -1 })
+      .limit(limit)
+      .populate({ path: 'achievement', select: 'title emoji rarity' })
+      .lean(),
+    Follow.find({ follower: user._id })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .populate({ path: 'following', select: 'username displayName avatar' })
+      .lean(),
+    CommunityMember.find({ user: user._id })
+      .sort({ joinedAt: -1 })
+      .limit(limit)
+      .populate({ path: 'community', select: 'name slug emoji' })
+      .lean(),
+  ]);
+
+  const timeline = [
+    ...posts.map((p) => ({
+      type: p.kind === 'clip' ? 'clip' : 'post',
+      at: p.createdAt,
+      postId: p._id,
+      text: p.content?.slice(0, 140) || '',
+      game: p.game || null,
+    })),
+    ...comments.map((c) => ({
+      type: 'comment',
+      at: c.createdAt,
+      postId: c.post,
+      text: c.content.slice(0, 140),
+    })),
+    ...unlocks
+      .filter((u) => u.achievement)
+      .map((u) => ({
+        type: 'achievement',
+        at: u.unlockedAt,
+        achievement: u.achievement,
+      })),
+    ...follows
+      .filter((f) => f.following)
+      .map((f) => ({ type: 'follow', at: f.createdAt, user: f.following })),
+    ...joins
+      .filter((j) => j.community)
+      .map((j) => ({ type: 'community_join', at: j.joinedAt, community: j.community })),
+  ]
+    .filter((e) => e.at)
+    .sort((a, b) => new Date(b.at) - new Date(a.at))
+    .slice(0, limit);
+
+  res.json({ success: true, data: { items: timeline } });
+});
+
+/** Compact user shape used in lists. */
+function toCard(u) {
+  return {
+    _id: u._id,
+    username: u.username,
+    displayName: u.displayName || u.username,
+    avatar: u.avatar || '',
+    gamerId: u.gamerId,
+    isCreator: u.isCreator,
+    reputation: u.reputation,
+    bio: u.bio,
+    platforms: u.platforms || [],
+    counts: u.counts,
+  };
+}
+
+export default {
+  getProfile,
+  getUserPosts,
+  updateProfile,
+  updateAvatar,
+  updateBanner,
+  addFavoriteGame,
+  removeFavoriteGame,
+  setCurrentlyPlaying,
+  clearCurrentlyPlaying,
+  getSuggestedUsers,
+  getCreators,
+  getUserAchievements,
+  getUserCommunities,
+  getUserActivity,
+};
