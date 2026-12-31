@@ -1,7 +1,8 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
 import * as games from '../controllers/gameController.js';
-import { protect, optionalAuth, requireRole } from '../middleware/auth.js';
+import { protect, optionalAuth } from '../middleware/auth.js';
+import protectOwner from '../middleware/ownerAuth.js';
 import validate from '../middleware/validate.js';
 
 const router = Router();
@@ -22,6 +23,6 @@ router
 
 router.get('/:slug', optionalAuth, games.getGame);
 router.get('/:slug/posts', optionalAuth, games.getGamePosts);
-router.put('/:slug', protect, requireRole('admin'), games.updateGame);
+router.put('/:slug', protectOwner, games.updateGame);
 
 export default router;

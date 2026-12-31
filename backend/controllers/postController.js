@@ -291,7 +291,7 @@ export const deletePost = asyncHandler(async (req, res) => {
   if (!post) throw ApiError.notFound('Post not found');
 
   const isOwner = String(post.author) === String(req.userId);
-  if (!isOwner && req.user.role !== 'admin') {
+  if (!isOwner) {
     throw ApiError.forbidden('You can only delete your own posts');
   }
 

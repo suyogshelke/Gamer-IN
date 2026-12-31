@@ -18,7 +18,7 @@ import UserProfile from './pages/UserProfile.jsx';
 import PostDetails from './pages/PostDetails.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Saved from './pages/Saved.jsx';
-import Admin from './pages/Admin.jsx';
+import OwnerPortal from './pages/OwnerPortal.jsx';
 import Settings from './pages/Settings.jsx';
 import Search from './pages/Search.jsx';
 import Login from './pages/Login.jsx';
@@ -60,6 +60,7 @@ export default function App() {
         <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
         <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
         <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
+        <Route path="/owner" element={<OwnerPortal />} />
 
         <Route element={<MainLayout />}>
           <Route path="/" element={<Home />} />
@@ -77,7 +78,6 @@ export default function App() {
           <Route path="/u/:username" element={<UserProfile />} />
 
           <Route path="/saved" element={<RequireAuth><Saved /></RequireAuth>} />
-          <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
 
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />

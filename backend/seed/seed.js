@@ -27,6 +27,7 @@ import {
   Notification,
   Squad,
   ModerationLog,
+  Owner,
 } from '../models/index.js';
 import { games, platformCommunities, genreCommunities, gameCommunitySlugs, achievements } from './data.js';
 import { seedDemoContent } from './demo.js';
@@ -56,6 +57,29 @@ async function reset() {
     Squad.deleteMany({}),
     ModerationLog.deleteMany({}),
   ]);
+}
+
+async function seedOwner() {
+  const existingCount = await Owner.countDocuments();
+  if (existingCount > 0) {
+    console.log(`  Owner: ${existingCount} existing (kept unchanged)`);
+    return;
+  }
+
+  const username = process.env.OWNER_USERNAME?.trim();
+  const password = process.env.OWNER_PASSWORD;
+  if (!username || !password) {
+    console.log('  Owner: none (set OWNER_USERNAME and OWNER_PASSWORD in backend/.env to seed)');
+    return;
+  }
+
+  await Owner.create({
+    username,
+    displayName: 'Platform Owner',
+    password,
+    role: 'owner',
+  });
+  console.log(`  Owner: created default owner "${username}"`);
 }
 
 async function seedGames() {
@@ -167,6 +191,7 @@ async function run() {
 
   if (shouldReset) await reset();
 
+  await seedOwner();
   await seedGames();
   await seedAchievements();
   await seedCommunities();

@@ -15,7 +15,7 @@ export const MODERATION_ACTIONS = [
 
 const moderationLogSchema = new Schema(
   {
-    actor: { type: Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    actor: { type: Schema.Types.ObjectId, ref: 'Owner', required: true, index: true },
     action: { type: String, enum: MODERATION_ACTIONS, required: true, index: true },
     targetUser: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     targetPost: { type: Schema.Types.ObjectId, ref: 'Post', default: null },

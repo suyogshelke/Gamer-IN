@@ -81,7 +81,6 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
 
   const author = post.author || {};
   const isOwn = post.isOwn || (user && String(author._id) === String(user._id));
-  const isAdmin = user?.role === 'admin';
 
   const toggleLike = async () => {
     if (!isAuthed) return toast.error('Sign in to like posts');
@@ -205,7 +204,7 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
           </div>
         </div>
 
-        {(isOwn || isAdmin || isAuthed) && (
+        {(isOwn || isAuthed) && (
           <div style={{ position: 'relative' }}>
             <button
               className="btn-icon btn-ghost"
@@ -231,11 +230,6 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
                       <Icon name="trash" size={14} /> Delete
                     </button>
                   </>
-                )}
-                {isAdmin && !isOwn && (
-                  <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start', color: 'var(--danger)' }} onClick={remove} disabled={busy}>
-                    <Icon name="shield" size={14} /> Remove post
-                  </button>
                 )}
                 {!isOwn && !reporting && (
                   <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}

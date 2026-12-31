@@ -182,7 +182,7 @@ export const deleteComment = asyncHandler(async (req, res) => {
   const post = await Post.findById(comment.post).select('author');
   const isCommentAuthor = String(comment.author) === String(req.userId);
   const isPostAuthor = post && String(post.author) === String(req.userId);
-  if (!isCommentAuthor && !isPostAuthor && req.user.role !== 'admin') {
+  if (!isCommentAuthor && !isPostAuthor) {
     throw ApiError.forbidden('You can only delete your own comments');
   }
 

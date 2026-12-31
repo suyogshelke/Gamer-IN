@@ -417,7 +417,7 @@ export const closeSquad = asyncHandler(async (req, res) => {
   if (!squad) throw ApiError.notFound('Squad not found');
 
   const isOwner = String(squad.creator) === String(req.userId);
-  if (!isOwner && req.user?.role !== 'admin') {
+  if (!isOwner) {
     throw ApiError.forbidden('Only the squad host can close this squad');
   }
 

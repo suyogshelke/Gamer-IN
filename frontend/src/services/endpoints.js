@@ -126,23 +126,6 @@ export const reportsApi = {
   create: (payload) => api.post('/reports', payload),
 };
 
-// --- Admin / moderation queue ---------------------------------------------
-export const adminApi = {
-  stats: () => api.get('/admin/stats'),
-  reports: (params) => api.get('/admin/reports', { params }),
-  resolveReport: (id, payload) => api.put(`/admin/reports/${id}`, payload),
-  posts: (params) => api.get('/admin/posts', { params }),
-  setPostVisibility: (id, payload) => api.put(`/admin/posts/${id}/visibility`, payload),
-  deletePost: (id, note) => api.delete(`/admin/posts/${id}`, { data: { note } }),
-  users: (params) => api.get('/admin/users', { params }),
-  suspendUser: (id, payload) => api.put(`/admin/users/${id}/suspend`, payload),
-  unsuspendUser: (id) => api.put(`/admin/users/${id}/unsuspend`),
-  updateUserRole: (id, payload) => api.put(`/admin/users/${id}/role`, payload),
-  squads: (params) => api.get('/admin/squads', { params }),
-  closeSquad: (id, note) => api.delete(`/admin/squads/${id}`, { data: { note } }),
-  logs: (params) => api.get('/admin/logs', { params }),
-};
-
 // --- Squads (LFG) ----------------------------------------------------------
 export const squadsApi = {
   list: (params) => api.get('/squads', { params }),

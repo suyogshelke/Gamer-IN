@@ -13,6 +13,9 @@ export const protect = asyncHandler(async (req, res, next) => {
   let payload;
   try {
     payload = verifyToken(token);
+    if (payload.scope === 'owner') {
+      throw new Error('Owner tokens cannot be used on regular user endpoints');
+    }
   } catch (err) {
     if (err.name === 'TokenExpiredError') {
       throw ApiError.unauthorized('Your session expired - please sign in again');
@@ -49,6 +52,7 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
   if (!token) return next();
   try {
     const payload = verifyToken(token);
+    if (payload.scope === 'owner') return next();
     const user = await User.findById(payload.sub);
     if (user && !user.isSuspended && (payload.tv ?? 0) === (user.tokenVersion ?? 0)) {
       req.user = user;

@@ -542,9 +542,8 @@ export const updateUserRole = asyncHandler(async (req, res) => {
   const changes = [];
 
   if (role !== undefined) {
-    if (!USER_ROLES.includes(role)) throw ApiError.badRequest('Invalid role');
-    if (String(targetId) === String(req.userId) && role !== 'admin') {
-      throw ApiError.badRequest('You cannot remove your own admin access');
+    if (!['user', 'creator'].includes(role)) {
+      throw ApiError.badRequest('Role must be user or creator');
     }
     if (target.role !== role) {
       changes.push(`role: ${target.role} -> ${role}`);
@@ -596,7 +595,6 @@ export const adminListUsers = asyncHandler(async (req, res) => {
   const filter = {};
   if (mode === 'active') filter.isSuspended = { $ne: true };
   if (mode === 'suspended') filter.isSuspended = true;
-  if (mode === 'admins') filter.role = 'admin';
   if (mode === 'creators') filter.isCreator = true;
 
   if (q) {

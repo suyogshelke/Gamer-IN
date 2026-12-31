@@ -21,8 +21,8 @@ const reportSchema = new Schema(
     details: { type: String, trim: true, maxlength: 500, default: '' },
 
     status: { type: String, enum: REPORT_STATUSES, default: 'pending', index: true },
-    /** Admin user who resolved it. */
-    resolvedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
+    /** Owner/moderator who resolved it. */
+    resolvedBy: { type: Schema.Types.ObjectId, ref: 'Owner', default: null },
     resolvedAt: { type: Date, default: null },
     /** admin note recorded at resolution. */
     resolutionNote: { type: String, trim: true, maxlength: 500, default: '' },
