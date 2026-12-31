@@ -1,12 +1,18 @@
 import mongoose from 'mongoose';
+import fs from 'fs/promises';
 import {
   User,
   Post,
   Comment,
   Follow,
   Game,
+  Community,
   CommunityMember,
   UserAchievement,
+  Like,
+  Bookmark,
+  Notification,
+  Report,
 } from '../models/index.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -20,6 +26,18 @@ import {
   visibilityFilter,
 } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
+
+/**
+ * Shared guard for the /users/me/* self-service routes. Suspended accounts
+ * keep their data but can't act until an admin lifts the suspension.
+ */
+function assertNotSuspended(user) {
+  if (user.isSuspended) {
+    throw ApiError.forbidden(
+      `Your account is suspended${user.suspensionReason ? ` (${user.suspensionReason})` : ''}. Contact support if you think this is a mistake.`
+    );
+  }
+}
 
 /** Look a user up by username (the public identifier used in URLs). */
 async function findByUsername(username) {
@@ -78,8 +96,10 @@ export const getUserPosts = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const filter = {
     author: user._id,
+    isHidden: { $ne: true },
     ...visibilityFilter(viewerId, { isSelf, isFollowing }),
   };
+  if (isSelf) delete filter.isHidden; // authors see their own moderated posts
   if (req.query.kind) filter.kind = req.query.kind;
 
   const [posts, total] = await Promise.all([
@@ -105,6 +125,7 @@ export const getUserPosts = asyncHandler(async (req, res) => {
 export const updateProfile = asyncHandler(async (req, res) => {
   const user = await User.findById(req.userId);
   if (!user) throw ApiError.unauthorized();
+  assertNotSuspended(user);
 
   const { displayName, bio, location, platforms, genres, accent, links } = req.body;
 
@@ -139,6 +160,7 @@ export const updateAvatar = asyncHandler(async (req, res) => {
   if (!req.file) throw ApiError.badRequest('No image uploaded');
   const user = await User.findById(req.userId);
   if (!user) throw ApiError.unauthorized();
+  assertNotSuspended(user);
 
   const previous = user.avatar;
   user.avatar = fileToUrl(req.file, 'avatars');
@@ -153,6 +175,7 @@ export const updateBanner = asyncHandler(async (req, res) => {
   if (!req.file) throw ApiError.badRequest('No image uploaded');
   const user = await User.findById(req.userId);
   if (!user) throw ApiError.unauthorized();
+  assertNotSuspended(user);
 
   const previous = user.banner;
   user.banner = fileToUrl(req.file, 'banners');
@@ -175,6 +198,7 @@ export const addFavoriteGame = asyncHandler(async (req, res) => {
   if (!game) throw ApiError.notFound('Game not found');
 
   const user = await User.findById(req.userId);
+  assertNotSuspended(user);
   if (user.favoriteGames.length >= 20) {
     throw ApiError.badRequest('You can keep up to 20 favourite games');
   }
@@ -232,6 +256,113 @@ export const clearCurrentlyPlaying = asyncHandler(async (req, res) => {
   await user.save();
   res.json({ success: true, data: { currentlyPlaying: null } });
 });
+
+// ---------------------------------------------------------------------------
+// Saved posts and account deletion
+// ---------------------------------------------------------------------------
+
+/**
+ * GET /api/users/me/bookmarks
+ * Lives here rather than under /posts so the literal path wins over
+ * /users/:username without route-order gymnastics.
+ */
+export const getMySavedPosts = asyncHandler(async (req, res) => {
+  const { page, limit, skip } = getPagination(req.query);
+
+  const filter = { user: req.userId };
+  const [rows, total] = await Promise.all([
+    Bookmark.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .populate({ path: 'post', populate: POST_POPULATE })
+      .lean(),
+    Bookmark.countDocuments(filter),
+  ]);
+
+  const posts = rows.map((r) => r.post).filter(Boolean);
+  res.json({
+    success: true,
+    data: buildPage({ items: await decoratePosts(posts, req.userId), total, page, limit }),
+  });
+});
+
+/**
+ * DELETE /api/users/me
+ * Self-service account deletion (GDPR-style). Requires the current password.
+ * Removes or anonymises everything the user created, then removes the account.
+ */
+export const deleteMyAccount = asyncHandler(async (req, res) => {
+  const { password } = req.body;
+  const user = await User.findById(req.userId).select('+password');
+  if (!user) throw ApiError.unauthorized();
+
+  const match = await user.comparePassword(password);
+  if (!match) throw ApiError.badRequest('Enter your password to delete your account', {
+    password: 'Incorrect password',
+  });
+
+  // Never let an admin wipe the moderation team from inside the app.
+  if (user.role === 'admin') {
+    throw ApiError.forbidden('Admin accounts cannot be deleted here');
+  }
+
+  const myPostIds = (await Post.find({ author: req.userId }).select('_id media').lean()) || [];
+  const myCommentIds = (await Comment.find({ author: req.userId }).select('_id').lean()) || [];
+
+  await Promise.all([
+    // Content: posts, comments, relationships, engagement.
+    Post.deleteMany({ author: req.userId }),
+    Comment.deleteMany({ author: req.userId }),
+    Comment.deleteMany({ parent: { $in: myCommentIds.map((c) => c._id) } }), // replies to my comments
+    Like.deleteMany({ user: req.userId }),
+    Like.deleteMany({
+      $or: [
+        { targetType: 'Post', target: { $in: myPostIds.map((p) => p._id) } },
+        { targetType: 'Comment', target: { $in: myCommentIds.map((c) => c._id) } },
+      ],
+    }),
+    Bookmark.deleteMany({ user: req.userId }),
+    Bookmark.deleteMany({ post: { $in: myPostIds.map((p) => p._id) } }),
+    Follow.deleteMany({ $or: [{ follower: req.userId }, { following: req.userId }] }),
+    CommunityMember.deleteMany({ user: req.userId }),
+    UserAchievement.deleteMany({ user: req.userId }),
+    Notification.deleteMany({ $or: [{ recipient: req.userId }, { actor: req.userId }] }),
+    Report.deleteMany({ reporter: req.userId }),
+    // Uploaded files for my posts.
+    removePostMedia(myPostIds),
+  ]);
+
+  // Decrement per-game/per-community post counters once per distinct target,
+  // plus player counts for favourites and currently-playing.
+  const gameIds = [...new Set(myPostIds.map((p) => p.game).filter(Boolean).map(String))];
+  const communityIds = [...new Set(myPostIds.map((p) => p.community).filter(Boolean).map(String))];
+  await Promise.all([
+    Game.updateMany({ _id: { $in: gameIds } }, { $inc: { 'counts.posts': -1 } }),
+    Community.updateMany({ _id: { $in: communityIds } }, { $inc: { 'counts.posts': -1 } }),
+    Game.updateMany({ _id: { $in: user.favoriteGames } }, { $inc: { 'counts.players': -1 } }),
+    user.currentlyPlaying?.game
+      ? Game.findByIdAndUpdate(user.currentlyPlaying.game, { $inc: { 'counts.players': -1 } })
+      : Promise.resolve(),
+  ]);
+
+  // Uploaded avatars/banners.
+  if (user.avatar) await removeUpload(user.avatar);
+  if (user.banner) await removeUpload(user.banner);
+
+  await user.deleteOne();
+
+  res.json({ success: true, data: { message: 'Your account has been deleted' } });
+});
+
+async function removePostMedia(posts) {
+  try {
+    const urls = posts.flatMap((p) => (p.media || []).map((m) => m.url));
+    await removeUploads(urls);
+  } catch {
+    /* best effort */
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Discovery
@@ -479,6 +610,8 @@ export default {
   removeFavoriteGame,
   setCurrentlyPlaying,
   clearCurrentlyPlaying,
+  getMySavedPosts,
+  deleteMyAccount,
   getSuggestedUsers,
   getCreators,
   getUserAchievements,

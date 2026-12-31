@@ -8,6 +8,9 @@ import communityRoutes from './communityRoutes.js';
 import achievementRoutes from './achievementRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import searchRoutes from './searchRoutes.js';
+import reportRoutes from './reportRoutes.js';
+import adminRoutes from './adminRoutes.js';
+import squadRoutes from './squadRoutes.js';
 
 const router = Router();
 
@@ -28,5 +31,8 @@ router.use('/communities', communityRoutes);
 router.use('/achievements', achievementRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/search', searchRoutes);
+router.use('/reports', reportRoutes);
+router.use('/admin', adminRoutes);
+router.use('/squads', squadRoutes);
 
 export default router;

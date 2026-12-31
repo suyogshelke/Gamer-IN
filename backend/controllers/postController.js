@@ -7,6 +7,7 @@ import {
   CommunityMember,
   Comment,
   Like,
+  Bookmark,
   Follow,
   Notification,
 } from '../models/index.js';
@@ -15,13 +16,14 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { removeUploads } from '../utils/files.js';
 import { fileToUrl } from '../middleware/upload.js';
-import { extractTags } from '../utils/text.js';
+import { extractTags, extractMentions } from '../utils/text.js';
 import { PLATFORMS, VISIBILITY, POST_KINDS, REPUTATION } from '../utils/constants.js';
 import {
   POST_POPULATE,
   decoratePosts,
   getFollowingIds,
   getMemberCommunityIds,
+  publicPostFilter,
 } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
@@ -106,6 +108,20 @@ export const createPost = asyncHandler(async (req, res) => {
       reputation: resolvedKind === 'clip' ? REPUTATION.CLIP_CREATED : REPUTATION.POST_CREATED,
     });
 
+    // @mentions become notifications (notify() skips self-mentions).
+    const mentioned = extractMentions(content);
+    if (mentioned.length) {
+      const mentionedUsers = await User.find({ username: { $in: mentioned } })
+        .select('_id')
+        .limit(10)
+        .lean();
+      await Promise.all(
+        mentionedUsers.map((u) =>
+          notify({ recipient: u._id, actor: req.userId, type: 'mention', post: post._id })
+        )
+      );
+    }
+
     await post.populate(POST_POPULATE);
     res.status(201).json({
       success: true,
@@ -135,6 +151,7 @@ export const getFeed = asyncHandler(async (req, res) => {
   const authorIds = [...followingIds, new mongoose.Types.ObjectId(viewerId)];
 
   const filter = {
+    isHidden: { $ne: true },
     $or: [
       { author: { $in: authorIds }, visibility: { $in: ['public', 'followers'] } },
       { author: viewerId },
@@ -152,7 +169,7 @@ export const getFeed = asyncHandler(async (req, res) => {
 
   // Empty-feed fallback for new users.
   if (!posts.length && page === 1 && followingIds.length === 0) {
-    items = await Post.find({ visibility: 'public' })
+    items = await Post.find({ visibility: 'public', isHidden: { $ne: true } })
       .sort({ 'counts.likes': -1, createdAt: -1 })
       .limit(limit)
       .populate(POST_POPULATE)
@@ -183,7 +200,7 @@ export const listPosts = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const { kind, platform, tag, sort = 'new' } = req.query;
 
-  const filter = { visibility: 'public' };
+  const filter = { visibility: 'public', isHidden: { $ne: true } };
   if (kind && POST_KINDS.includes(kind)) filter.kind = kind;
   if (platform && PLATFORMS.includes(platform)) filter.platform = platform;
   if (tag) filter.tags = String(tag).toLowerCase();
@@ -213,7 +230,15 @@ export const getPost = asyncHandler(async (req, res) => {
   const post = await Post.findById(req.params.id).populate(POST_POPULATE);
   if (!post) throw ApiError.notFound('Post not found');
 
-  if (post.visibility === 'followers' && String(post.author._id) !== String(req.userId || '')) {
+  // Moderated posts stay reachable for their author (so they can see/delete)
+  // and for admins - everyone else gets the standard 404.
+  const isOwner = req.userId && String(post.author._id) === String(req.userId);
+  const isAdmin = req.user?.role === 'admin';
+  if (post.isHidden && !isOwner && !isAdmin) {
+    throw ApiError.notFound('Post not found');
+  }
+
+  if (post.visibility === 'followers' && !isOwner) {
     const allowed = req.userId
       ? await Follow.exists({ follower: req.userId, following: post.author._id })
       : false;
@@ -284,6 +309,7 @@ export const deletePost = asyncHandler(async (req, res) => {
         { targetType: 'Comment', target: { $in: commentIds.map((c) => c._id) } },
       ],
     }),
+    Bookmark.deleteMany({ post: post._id }),
     Notification.deleteMany({ post: post._id }),
     removeUploads(post.media.map((m) => m.url)),
   ]);

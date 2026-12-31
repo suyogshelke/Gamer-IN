@@ -42,7 +42,7 @@ export const games = [
   {
     title: 'Minecraft',
     shortName: 'Minecraft',
-    cover: WIKI('Minecraft_cover.png'),
+    cover: 'https://images.igdb.com/igdb/image/upload/t_cover_big/co49x5.jpg',
     developer: 'Mojang Studios',
     publisher: 'Xbox Game Studios',
     releaseDate: '2011-11-18',
@@ -79,7 +79,7 @@ export const games = [
   {
     title: 'Battlegrounds Mobile India',
     shortName: 'BGMI',
-    cover: WIKI('Battlegrounds_Mobile_India_logo.png'),
+    cover: 'https://wallpapers.com/images/hd/bgmi-game-poster-53iv6fl796p3l763.jpg',
     developer: 'Krafton',
     publisher: 'Krafton',
     releaseDate: '2021-07-02',
@@ -91,7 +91,7 @@ export const games = [
   {
     title: 'Free Fire',
     shortName: 'Free Fire',
-    cover: WIKI('Free_Fire_logo.png'),
+    cover: 'https://wallpapercave.com/wp/wp9175481.jpg',
     developer: 'Garena',
     publisher: 'Garena',
     releaseDate: '2017-12-04',
@@ -103,7 +103,7 @@ export const games = [
   {
     title: 'Fortnite',
     shortName: 'Fortnite',
-    cover: WIKI('Fortnite_cover_art.jpg'),
+    cover: 'https://cdn1.epicgames.com/offer/fn/25BR_S25_EGS_Launcher_Blade_1200x1600_1200x1600-b6ab21fcd36c1a01726a957b42551a37',
     developer: 'Epic Games',
     publisher: 'Epic Games',
     releaseDate: '2017-07-25',
@@ -148,7 +148,7 @@ export const games = [
   {
     title: 'Genshin Impact',
     shortName: 'Genshin',
-    cover: WIKI('Genshin_Impact_cover_art.jpg'),
+    cover: 'https://cdn1.epicgames.com/salesEvent/salesEvent/EGS_GenshinImpact_miHoYoLimited_S2_1200x1600-c12cdcc2cac330df2185aa58c508e820',
     developer: 'HoYoverse',
     publisher: 'HoYoverse',
     releaseDate: '2020-09-28',

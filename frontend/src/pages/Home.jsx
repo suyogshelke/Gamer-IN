@@ -12,8 +12,8 @@ import { postsApi } from '../services/endpoints.js';
 export default function Home() {
   const { isAuthed } = useAuth();
   const { items, setItems, loading, error, loadingMore, hasMore, loadMore, reload } = usePaginated(
-    (page) => postsApi.feed({ page, limit: 10 }),
-    []
+    (page) => isAuthed ? postsApi.feed({ page, limit: 10 }) : postsApi.list({ page, limit: 10 }),
+    [isAuthed]
   );
 
   const onCreated = useCallback((post) => setItems((prev) => [post, ...prev]), [setItems]);

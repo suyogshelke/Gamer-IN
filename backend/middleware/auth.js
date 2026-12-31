@@ -23,6 +23,13 @@ export const protect = asyncHandler(async (req, res, next) => {
   const user = await User.findById(payload.sub);
   if (!user) throw ApiError.unauthorized('This account no longer exists');
 
+  // Suspended accounts are locked out of every authenticated action.
+  if (user.isSuspended) {
+    throw ApiError.forbidden(
+      `Your account is suspended${user.suspensionReason ? ` (${user.suspensionReason})` : ''}. Contact support if you think this is a mistake.`
+    );
+  }
+
   req.user = user;
   req.userId = String(user._id);
   next();
@@ -39,7 +46,7 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
   try {
     const payload = verifyToken(token);
     const user = await User.findById(payload.sub);
-    if (user) {
+    if (user && !user.isSuspended) {
       req.user = user;
       req.userId = String(user._id);
     }

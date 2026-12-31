@@ -1,0 +1,30 @@
+# Render.com blueprint: deploys the whole stack as one web service.
+#   1. Push this repo to GitHub
+#   2. Render Dashboard -> New -> Blueprint -> pick the repo
+#   3. Set the sync:false secrets when prompted (JWT_SECRET, SMTP_PASS)
+services:
+  - type: web
+    name: gamerin
+    runtime: node
+    plan: free
+    region: singapore            # closest region to India; pick yours
+    buildCommand: cd backend && npm ci && cd ../frontend && npm ci && npm run build
+    startCommand: cd backend && node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGO_URI
+        sync: false              # paste your Atlas SRV string when prompted
+      - key: JWT_SECRET
+        sync: false              # long random string - generate your own
+      - key: JWT_EXPIRES_IN
+        value: 30d
+      - key: CLIENT_ORIGIN
+        value: "*"               # same-origin SPA; tighten if you split domains
+      - key: SMTP_HOST
+        sync: false              # optional, e.g. smtp.gmail.com
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false

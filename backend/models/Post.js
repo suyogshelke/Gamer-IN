@@ -53,6 +53,13 @@ const postSchema = new Schema(
     isEdited: { type: Boolean, default: false },
     editedAt: { type: Date, default: null },
     isPinned: { type: Boolean, default: false },
+
+    /**
+     * Moderation flag: set automatically when enough distinct users report the
+     * post, or manually by an admin. Hidden posts stay out of public listings
+     * but remain visible to their author.
+     */
+    isHidden: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, toJSON: { virtuals: true }, toObject: { virtuals: true } }
 );

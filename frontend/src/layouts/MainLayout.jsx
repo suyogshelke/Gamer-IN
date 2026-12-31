@@ -154,6 +154,18 @@ export default function MainLayout() {
               {unread > 0 && <span className="nav-badge">{unread > 99 ? '99+' : unread}</span>}
             </NavLink>
           )}
+          {isAuthed && (
+            <NavLink to="/saved" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <span className="ico">🔖</span>
+              <span>Saved</span>
+            </NavLink>
+          )}
+          {isAuthed && user?.role === 'admin' && (
+            <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <span className="ico">🛡️</span>
+              <span>Moderation</span>
+            </NavLink>
+          )}
           <NavLink to={isAuthed ? '/profile' : '/login'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span className="ico">👤</span>
             <span>Profile</span>

@@ -65,11 +65,17 @@ export function linkifyParts(text = '') {
   return parts;
 }
 
-/** A media URL from the backend is already relative ("/uploads/..") - the Vite
- *  proxy handles it in dev. External URLs pass through untouched. */
+/**
+ * Resolve a media URL. Relative "/uploads/..." paths are prefixed with the API
+ * origin when the client is built against a cross-origin API (VITE_API_URL);
+ * with a same-origin API or in dev they pass through untouched. External URLs
+ * (demo art, CDNs) always pass through.
+ */
 export function mediaUrl(url) {
   if (!url) return '';
-  return url;
+  if (!url.startsWith('/')) return url;
+  const base = import.meta.env.VITE_API_URL || '';
+  return base ? `${base.replace(/\/$/, '').replace(/\/api$/, '')}${url}` : url;
 }
 
 export function pluralize(n, word) {

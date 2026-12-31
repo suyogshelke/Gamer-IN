@@ -1,0 +1,8 @@
+{
+  "name": "gamerin-deployment",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "cd backend && node server.js",
+    "build": "cd frontend && npm install && npm run build && cd ../backend && npm install"
+  }
+}

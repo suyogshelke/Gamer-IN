@@ -24,6 +24,8 @@ router.get('/creators', optionalAuth, users.getCreators);
 router.put('/me', protect, profileRules, validate, users.updateProfile);
 router.put('/me/avatar', protect, uploadAvatar, users.updateAvatar);
 router.put('/me/banner', protect, uploadBanner, users.updateBanner);
+router.get('/me/bookmarks', protect, users.getMySavedPosts);
+router.delete('/me', protect, users.deleteMyAccount);
 
 // Gaming identity
 router.post('/me/favorites/:gameId', protect, users.addFavoriteGame);

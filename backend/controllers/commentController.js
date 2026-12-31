@@ -4,6 +4,7 @@ import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { REPUTATION } from '../utils/constants.js';
+import { extractMentions } from '../utils/text.js';
 import { COMMENT_POPULATE, decorateComments } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
@@ -110,6 +111,26 @@ export const createComment = asyncHandler(async (req, res) => {
       post: post._id,
       comment: comment._id,
     });
+  }
+
+  // @mentions become notifications (self-mentions are skipped by notify()).
+  const mentioned = extractMentions(content);
+  if (mentioned.length) {
+    const users = await User.find({ username: { $in: mentioned } })
+      .select('_id')
+      .limit(10)
+      .lean();
+    await Promise.all(
+      users.map((u) =>
+        notify({
+          recipient: u._id,
+          actor: req.userId,
+          type: 'mention',
+          post: post._id,
+          comment: comment._id,
+        })
+      )
+    );
   }
 
   if (String(post.author) !== String(req.userId)) {

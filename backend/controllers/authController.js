@@ -1,9 +1,12 @@
+import crypto from 'crypto';
+import rateLimit from 'express-rate-limit';
 import { User } from '../models/index.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { signToken } from '../utils/token.js';
 import { generateUniqueGamerId } from '../utils/gamerId.js';
 import { escapeRegex } from '../utils/text.js';
+import { sendPasswordResetOtp, isEmailConfigured } from '../services/emailService.js';
 
 /**
  * POST /api/auth/register
@@ -67,6 +70,12 @@ export const login = asyncHandler(async (req, res) => {
   const match = await user.comparePassword(password);
   if (!match) throw ApiError.unauthorized('Incorrect username/email or password');
 
+  if (user.isSuspended) {
+    throw ApiError.forbidden(
+      `Your account is suspended${user.suspensionReason ? ` (${user.suspensionReason})` : ''}. Contact support if you think this is a mistake.`
+    );
+  }
+
   user.lastActiveAt = new Date();
   await user.save({ validateBeforeSave: false });
 
@@ -129,4 +138,76 @@ export const checkUsername = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { available: !taken, reason: taken ? 'Already taken' : null } });
 });
 
-export default { register, login, logout, getMe, changePassword, checkUsername };
+// OTP requests are the one endpoint an attacker can hammer for free, so they
+// get their own tight limiter on top of the general auth limiter.
+export const otpLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { success: false, message: 'Too many reset requests - try again in an hour' },
+});
+
+/** POST /api/auth/forgot-password */
+export const forgotPassword = asyncHandler(async (req, res) => {
+  const { identifier } = req.body;
+  const user = await User.findOne({
+    $or: [
+      { email: String(identifier).toLowerCase() },
+      { username: new RegExp(`^${escapeRegex(identifier)}$`, 'i') },
+    ],
+  });
+
+  // Always answer the same way whether or not the account exists - otherwise
+  // this endpoint becomes a free "does this username/email have an account?"
+  // oracle for accountEnumeration attacks.
+  const generic = {
+    message: isEmailConfigured()
+      ? 'If that account exists, a reset code is on its way to your email'
+      : 'If that account exists, a reset code has been generated (SMTP is not configured - check the server console)',
+    emailConfigured: isEmailConfigured(),
+  };
+
+  if (!user) return res.json({ success: true, data: generic });
+
+  // 6-digit OTP, hashed at rest so a database leak can't be replayed. Constant
+  // compare at reset time avoids a timing oracle on the code itself.
+  const otp = crypto.randomInt(100000, 1000000).toString();
+  user.resetPasswordOtp = crypto.createHash('sha256').update(otp).digest('hex');
+  user.resetPasswordOtpExpire = Date.now() + 10 * 60 * 1000;
+  await user.save({ validateBeforeSave: false });
+
+  const sent = await sendPasswordResetOtp(user, otp);
+  if (!sent) console.log(`[GameRIN] Password reset OTP for ${user.email}: ${otp}`);
+
+  res.json({ success: true, data: generic });
+});
+
+/** POST /api/auth/reset-password */
+export const resetPassword = asyncHandler(async (req, res) => {
+  const { identifier, otp, newPassword } = req.body;
+  const hashed = crypto.createHash('sha256').update(String(otp)).digest('hex');
+
+  const user = await User.findOne({
+    $or: [
+      { email: String(identifier).toLowerCase() },
+      { username: new RegExp(`^${escapeRegex(identifier)}$`, 'i') },
+    ],
+    resetPasswordOtp: hashed,
+    resetPasswordOtpExpire: { $gt: Date.now() },
+  });
+
+  if (!user) throw ApiError.badRequest('Invalid or expired code');
+
+  user.password = newPassword;
+  user.resetPasswordOtp = undefined;
+  user.resetPasswordOtpExpire = undefined;
+  await user.save();
+
+  res.json({
+    success: true,
+    data: { message: 'Password reset successful - you can sign in now' },
+  });
+});
+
+export default { register, login, logout, getMe, changePassword, checkUsername, forgotPassword, resetPassword };

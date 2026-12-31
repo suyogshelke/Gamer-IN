@@ -50,11 +50,25 @@ const passwordRules = [
     .withMessage('Password must contain at least one number'),
 ];
 
+const resetRules = [
+  body('identifier').trim().notEmpty().withMessage('Enter your username or email'),
+  body('otp').trim().notEmpty().withMessage('Enter the OTP'),
+  body('newPassword')
+    .isLength({ min: 8 })
+    .withMessage('New password must be at least 8 characters')
+    .matches(/[a-zA-Z]/)
+    .withMessage('Password must contain at least one letter')
+    .matches(/[0-9]/)
+    .withMessage('Password must contain at least one number'),
+];
+
 router.post('/register', authLimiter, registerRules, validate, auth.register);
 router.post('/login', authLimiter, loginRules, validate, auth.login);
 router.post('/logout', auth.logout);
 router.get('/me', protect, auth.getMe);
 router.put('/password', protect, passwordRules, validate, auth.changePassword);
 router.get('/check-username', auth.checkUsername);
+router.post('/forgot-password', authLimiter, auth.otpLimiter, [body('identifier').trim().notEmpty().withMessage('Enter your username or email')], validate, auth.forgotPassword);
+router.post('/reset-password', authLimiter, resetRules, validate, auth.resetPassword);
 
 export default router;

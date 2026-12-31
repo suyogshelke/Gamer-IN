@@ -1,0 +1,12 @@
+node_modules
+**/node_modules
+frontend/dist
+**/dist
+.git
+.gitignore
+docs
+*.md
+backend/.env
+backend/uploads/**
+!backend/uploads/**/.gitkeep
+gamerin_full_backup.json

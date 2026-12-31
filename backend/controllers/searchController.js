@@ -51,6 +51,7 @@ export const search = asyncHandler(async (req, res) => {
     wants('posts')
       ? Post.find({
           visibility: 'public',
+          isHidden: { $ne: true },
           $or: [{ content: rx }, { tags: q.toLowerCase().replace(/^#/, '') }],
         })
           .sort({ createdAt: -1 })
@@ -108,12 +109,12 @@ export const explore = asyncHandler(async (req, res) => {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const [trendingPosts, clips, creators, communities, tags] = await Promise.all([
-    Post.find({ visibility: 'public', createdAt: { $gte: since } })
+    Post.find({ visibility: 'public', isHidden: { $ne: true }, createdAt: { $gte: since } })
       .sort({ 'counts.likes': -1, 'counts.comments': -1, createdAt: -1 })
       .limit(12)
       .populate(POST_POPULATE)
       .lean(),
-    Post.find({ visibility: 'public', kind: 'clip' })
+    Post.find({ visibility: 'public', isHidden: { $ne: true }, kind: 'clip' })
       .sort({ createdAt: -1 })
       .limit(12)
       .populate(POST_POPULATE)
@@ -142,7 +143,7 @@ export const explore = asyncHandler(async (req, res) => {
   // all-time so Explore isn't empty.
   let posts = trendingPosts;
   if (!posts.length) {
-    posts = await Post.find({ visibility: 'public' })
+    posts = await Post.find({ visibility: 'public', isHidden: { $ne: true } })
       .sort({ 'counts.likes': -1, createdAt: -1 })
       .limit(12)
       .populate(POST_POPULATE)
@@ -166,7 +167,7 @@ export const getPostsByTag = asyncHandler(async (req, res) => {
   const tag = String(req.params.tag || '').toLowerCase().replace(/^#/, '');
   const { page, limit, skip } = getPagination(req.query);
 
-  const filter = { visibility: 'public', tags: tag };
+  const filter = { visibility: 'public', isHidden: { $ne: true }, tags: tag };
   const [posts, total] = await Promise.all([
     Post.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate(POST_POPULATE).lean(),
     Post.countDocuments(filter),

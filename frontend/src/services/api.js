@@ -10,8 +10,12 @@ import axios from 'axios';
  *   receive the payload directly, and normalises errors to a thrown Error with
  *   a readable .message plus the raw .response for anything that needs it.
  */
+// In production the client can be built against any API origin via
+// VITE_API_URL (e.g. https://api.gamerin.app/api). When unset it uses the
+// same-origin "/api" path, which the Vite dev server proxies to :5000 and a
+// single-service deployment serves directly.
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
 });
 
 const TOKEN_KEY = 'gamerin_token';

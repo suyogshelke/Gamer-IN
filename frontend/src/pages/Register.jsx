@@ -13,6 +13,7 @@ export default function Register() {
   const [form, setForm] = useState({ displayName: '', username: '', email: '', password: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [usernameState, setUsernameState] = useState(null); // null | 'checking' | 'ok' | 'taken'
   const debouncedUsername = useDebounce(form.username, 400);
 
@@ -90,7 +91,26 @@ export default function Register() {
             </div>
             <div className="field">
               <label className="label">Password</label>
-              <input className="input" type="password" value={form.password} onChange={update('password')} placeholder="At least 6 characters" />
+              <div style={{ position: 'relative' }}>
+                <input
+                  className="input"
+                  type={showPassword ? "text" : "password"}
+                  value={form.password}
+                  onChange={update('password')}
+                  placeholder="At least 8 characters with a letter and a number"
+                  style={{ paddingRight: '40px' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  style={{
+                    position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
+                    background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)'
+                  }}
+                >
+                  {showPassword ? '👁️' : '👁️‍🗨️'}
+                </button>
+              </div>
             </div>
             <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
               {busy ? 'Creating…' : 'Create account'}

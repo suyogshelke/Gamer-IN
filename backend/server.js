@@ -1,3 +1,4 @@
+import fs from 'fs';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -5,6 +6,7 @@ import compression from 'compression';
 import morgan from 'morgan';
 import path from 'path';
 import mongoose from 'mongoose';
+import rateLimit from 'express-rate-limit';
 
 import env from './config/env.js';
 import connectDB from './config/db.js';
@@ -13,6 +15,10 @@ import notFound from './middleware/notFound.js';
 import errorHandler from './middleware/errorHandler.js';
 
 const app = express();
+
+// Render, Fly, Heroku and friends terminate TLS upstream. Without this the
+// rate limiter would key on the proxy's IP instead of the real client's.
+app.set('trust proxy', 1);
 
 // --- Security & platform middleware ---------------------------------------
 app.use(
@@ -24,24 +30,46 @@ app.use(
   })
 );
 
-app.use(
+app.use((req, res, next) => {
   cors({
     origin(origin, callback) {
       // Allow same-origin/non-browser requests (curl, Postman, health checks).
       if (!origin) return callback(null, true);
       if (env.clientOrigins.includes(origin)) return callback(null, true);
+      // When this server serves the SPA itself, the app's own module scripts
+      // send its public origin as an Origin header. That request is same-origin
+      // in spirit (Origin host == our Host header), so it must never be blocked
+      // - otherwise the app 500s on its own assets in single-service deploys.
+      const originHost = origin.replace(/^https?:\/\//, '');
+      if (originHost === String(req.headers.host || '')) return callback(null, true);
       callback(new Error(`Origin ${origin} is not allowed by CORS`));
     },
     credentials: true,
-  })
-);
+  })(req, res, next);
+});
 
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 if (!env.isProd) app.use(morgan('dev'));
 
+// --- Gentle global rate limit -----------------------------------------------
+// Individual sensitive endpoints (auth, OTP) have their own tighter limiters.
+// This one just blunts careless scripts and simple floods on everything else.
+app.use(
+  '/api',
+  rateLimit({
+    windowMs: 60 * 1000,
+    limit: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many requests - slow down a little' },
+    skip: (req) => req.path === '/health',
+  })
+);
+
 // --- Uploaded media --------------------------------------------------------
+// Disk-backed uploads (single-host / Docker deployments).
 app.use(
   '/uploads',
   express.static(path.join(env.rootDir, 'uploads'), {
@@ -51,19 +79,44 @@ app.use(
 );
 
 // --- API -------------------------------------------------------------------
-app.get('/', (req, res) => {
+// The descriptor lives at /api so it never shadows the SPA's root route below.
+app.get('/api', (req, res) => {
   res.json({
     success: true,
     data: {
       name: 'GameRIN API',
       message: 'Where Gamers Belong',
       docs: '/api/health',
-      version: '1.0.0',
+      version: '1.1.0',
     },
   });
 });
 
 app.use('/api', routes);
+
+// --- Production SPA ---------------------------------------------------------
+// The API can serve the built frontend from frontend/dist, so the whole app
+// deploys as one service (Render/Railway/Fly/VPS) with no separate static host.
+const distDir = path.join(env.rootDir, '..', 'frontend', 'dist');
+const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
+if (hasDist) {
+  app.use(express.static(distDir, { maxAge: '1h', index: false }));
+
+  // The built client owns "/" and every non-API path (deep links included).
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+  console.log('[GameRIN] Serving frontend from frontend/dist');
+} else {
+  // API-only mode (client dev server or split deployment): keep the old root.
+  app.get('/', (req, res) => {
+    res.json({
+      success: true,
+      data: { name: 'GameRIN API', message: 'Where Gamers Belong', docs: '/api/health', version: '1.1.0' },
+    });
+  });
+}
 
 // --- Fallbacks (must be last) ---------------------------------------------
 app.use(notFound);

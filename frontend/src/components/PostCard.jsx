@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar.jsx';
-import { postsApi } from '../services/endpoints.js';
+import { postsApi, reportsApi } from '../services/endpoints.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { timeAgo, compactNumber, linkifyParts, mediaUrl } from '../utils/format.js';
@@ -53,6 +53,16 @@ function MediaGrid({ media }) {
   );
 }
 
+const REPORT_REASONS = [
+  { key: 'spam', label: 'Spam or scam' },
+  { key: 'harassment', label: 'Harassment or bullying' },
+  { key: 'hate', label: 'Hate speech' },
+  { key: 'violence', label: 'Violence or threats' },
+  { key: 'sexual', label: 'Sexual content' },
+  { key: 'misinformation', label: 'Misinformation' },
+  { key: 'other', label: 'Something else' },
+];
+
 export default function PostCard({ post: initial, onDelete, detail = false }) {
   const { isAuthed, user } = useAuth();
   const toast = useToast();
@@ -60,11 +70,18 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
   const [post, setPost] = useState(initial);
   const [liked, setLiked] = useState(Boolean(initial.isLiked));
   const [likes, setLikes] = useState(initial.counts?.likes || 0);
+  const [saved, setSaved] = useState(Boolean(initial.isBookmarked));
   const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState(initial.content || '');
+  const [reporting, setReporting] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reportDetails, setReportDetails] = useState('');
 
   const author = post.author || {};
   const isOwn = post.isOwn || (user && String(author._id) === String(user._id));
+  const isAdmin = user?.role === 'admin';
 
   const toggleLike = async () => {
     if (!isAuthed) return toast.error('Sign in to like posts');
@@ -78,6 +95,35 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
       setLiked(!next);
       setLikes((n) => Math.max(0, n + (next ? -1 : 1)));
       toast.error(err.message || 'Could not like');
+    }
+  };
+
+  const toggleSave = async () => {
+    if (!isAuthed) return toast.error('Sign in to save posts');
+    const next = !saved;
+    setSaved(next);
+    try {
+      if (next) await postsApi.bookmark(post._id);
+      else await postsApi.unbookmark(post._id);
+      toast.success(next ? 'Saved' : 'Removed from saved');
+    } catch (err) {
+      setSaved(!next);
+      toast.error(err.message || 'Could not save');
+    }
+  };
+
+  const share = async () => {
+    const url = `${window.location.origin}/post/${post._id}`;
+    try {
+      // Native share sheet on phones; clipboard fallback everywhere else.
+      if (navigator.share) {
+        await navigator.share({ title: author.displayName || 'GameRIN', url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied');
+    } catch {
+      /* user dismissed the share sheet - nothing to do */
     }
   };
 
@@ -96,10 +142,39 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
     }
   };
 
-  const share = () => {
-    const url = `${window.location.origin}/post/${post._id}`;
-    navigator.clipboard?.writeText(url);
-    toast.success('Link copied');
+  const saveEdit = async () => {
+    const text = editText.trim();
+    if (!text && !post.media?.length) return toast.error('A post needs text or media');
+    setBusy(true);
+    try {
+      const { post: updated } = await postsApi.update(post._id, { content: text });
+      setPost((p) => ({ ...p, ...updated, isOwn: true }));
+      setEditing(false);
+      toast.success('Post updated');
+    } catch (err) {
+      toast.error(err.message || 'Could not update');
+    } finally {
+      setBusy(false);
+      setMenuOpen(false);
+    }
+  };
+
+  const submitReport = async (e) => {
+    e.preventDefault();
+    if (!reportReason) return;
+    setBusy(true);
+    try {
+      await reportsApi.create({ postId: post._id, reason: reportReason, details: reportDetails });
+      toast.success('Report sent. Moderators will take a look.');
+      setReporting(false);
+      setReportReason('');
+      setReportDetails('');
+    } catch (err) {
+      toast.error(err.message || 'Could not send report');
+    } finally {
+      setBusy(false);
+      setMenuOpen(false);
+    }
   };
 
   const goToPost = (e) => {
@@ -121,23 +196,98 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
           <div className="post-meta">
             <span>@{author.username}</span>
             <span className="dot-sep">{timeAgo(post.createdAt)}</span>
+            {post.isEdited && <span className="dot-sep">edited</span>}
             {post.kind === 'clip' && <span className="chip-accent chip" style={{ padding: '1px 8px' }}>🎬 Clip</span>}
           </div>
         </div>
 
-        {isOwn && (
+        {(isOwn || isAdmin || isAuthed) && (
           <div style={{ position: 'relative' }}>
-            <button className="btn-icon btn-ghost" onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); }}>⋯</button>
+            <button
+              className="btn-icon btn-ghost"
+              title="More"
+              onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); setReporting(false); }}
+            >⋯</button>
             {menuOpen && (
-              <div className="card" style={{ position: 'absolute', right: 0, top: 42, zIndex: 20, minWidth: 140, padding: 6 }} onClick={(e) => e.stopPropagation()}>
-                <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start', color: 'var(--danger)' }} onClick={remove} disabled={busy}>
-                  🗑 Delete
-                </button>
+              <div
+                className="card"
+                style={{ position: 'absolute', right: 0, top: 42, zIndex: 20, minWidth: 170, padding: 6 }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {isOwn && !editing && (
+                  <>
+                    <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
+                      onClick={() => { setEditing(true); setEditText(post.content || ''); setMenuOpen(false); }}>
+                      ✏️ Edit post
+                    </button>
+                    <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start', color: 'var(--danger)' }} onClick={remove} disabled={busy}>
+                      🗑 Delete
+                    </button>
+                  </>
+                )}
+                {isAdmin && !isOwn && (
+                  <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start', color: 'var(--danger)' }} onClick={remove} disabled={busy}>
+                    🛡 Remove post
+                  </button>
+                )}
+                {!isOwn && !reporting && (
+                  <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
+                    onClick={() => setReporting(true)}>
+                    🚩 Report
+                  </button>
+                )}
+                {reporting && (
+                  <form onSubmit={submitReport} style={{ padding: 4, minWidth: 210 }}>
+                    <div className="text-xs dim" style={{ marginBottom: 6 }}>Why are you reporting this?</div>
+                    {REPORT_REASONS.map((r) => (
+                      <label key={r.key} style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, padding: '3px 2px', cursor: 'pointer' }}>
+                        <input type="radio" name="report-reason" value={r.key}
+                          checked={reportReason === r.key}
+                          onChange={() => setReportReason(r.key)} required />
+                        {r.label}
+                      </label>
+                    ))}
+                    <textarea
+                      className="textarea"
+                      style={{ minHeight: 44, fontSize: 13, marginTop: 6 }}
+                      maxLength={500}
+                      placeholder="Details (optional)"
+                      value={reportDetails}
+                      onChange={(e) => setReportDetails(e.target.value)}
+                    />
+                    <div className="row gap-8" style={{ marginTop: 6 }}>
+                      <button type="submit" className="btn btn-primary btn-sm grow" disabled={busy || !reportReason}>
+                        Send
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setReporting(false); setMenuOpen(false); }}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
               </div>
             )}
           </div>
         )}
       </div>
+
+      {editing && (
+        <div className="card card-pad mb-12" onClick={(e) => e.stopPropagation()}>
+          <textarea
+            className="textarea"
+            autoFocus
+            maxLength={2000}
+            value={editText}
+            onChange={(e) => setEditText(e.target.value)}
+          />
+          <div className="row gap-8" style={{ justifyContent: 'flex-end', marginTop: 8 }}>
+            <button className="btn btn-ghost btn-sm" onClick={() => setEditing(false)} disabled={busy}>Cancel</button>
+            <button className="btn btn-primary btn-sm" onClick={saveEdit} disabled={busy}>
+              {busy ? 'Saving…' : 'Save changes'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {(post.game || post.community || post.platform) && (
         <div className="row gap-8 wrap mb-12">
@@ -155,7 +305,7 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
         </div>
       )}
 
-      {post.content && <div className="post-body"><PostText content={post.content} /></div>}
+      {post.content && !editing && <div className="post-body"><PostText content={post.content} /></div>}
 
       {post.kind === 'achievement' && post.achievement && (
         <div className="achievement-post">
@@ -178,8 +328,11 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
           <span className="ico">💬</span>
           {post.counts?.comments > 0 && compactNumber(post.counts.comments)}
         </button>
-        <button className="action-btn" onClick={share}>
+        <button className="action-btn" onClick={share} title="Share">
           <span className="ico">🔗</span>
+        </button>
+        <button className={`action-btn ${saved ? 'liked' : ''}`} onClick={toggleSave} title={saved ? 'Remove from saved' : 'Save post'}>
+          <span className="ico">{saved ? '🔖' : '📑'}</span>
         </button>
       </div>
     </article>

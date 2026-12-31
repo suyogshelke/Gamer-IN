@@ -36,6 +36,21 @@ export const env = {
   maxImageMb: Number(process.env.MAX_IMAGE_MB) || 8,
   maxVideoMb: Number(process.env.MAX_VIDEO_MB) || 100,
   rootDir: path.join(__dirname, '..'),
+
+  // --- Email (optional; falls back to console logging) -------------------
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: Number(process.env.SMTP_PORT) || 587,
+  smtpSecure: process.env.SMTP_SECURE === 'true',
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  smtpFrom: process.env.SMTP_FROM || '',
+
+  // --- File storage -------------------------------------------------------
+  // 'local' keeps uploads on disk (fine on a single VPS/Docker). 'cloudinary'
+  // mirrors them to Cloudinary so media survives redeploys on ephemeral hosts.
+  storageDriver: process.env.STORAGE_DRIVER || 'local',
+  cloudinaryUrl: process.env.CLOUDINARY_URL || '',
+  publicBaseUrl: (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, ''),
 };
 
 export default env;

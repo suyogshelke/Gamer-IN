@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body } from 'express-validator';
 import * as posts from '../controllers/postController.js';
 import * as comments from '../controllers/commentController.js';
+import * as bookmarks from '../controllers/bookmarkController.js';
 import { protect, optionalAuth } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
 import { uploadPostMedia, enforceImageSize } from '../middleware/upload.js';
@@ -29,6 +30,7 @@ router
   .delete(protect, posts.deletePost);
 
 router.route('/:id/like').post(protect, posts.likePost).delete(protect, posts.unlikePost);
+router.route('/:id/bookmark').post(protect, bookmarks.bookmarkPost).delete(protect, bookmarks.unbookmarkPost);
 router.get('/:id/likes', optionalAuth, posts.getPostLikes);
 router.post('/:id/view', posts.registerView);
 

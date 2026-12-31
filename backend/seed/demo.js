@@ -342,6 +342,9 @@ export async function seedDemoContent({ log = console.log } = {}) {
     user.genres = spec.genres;
     user.accent = spec.accent;
     user.isCreator = Boolean(spec.isCreator);
+    // The primary demo account administers the instance: it can reach the
+    // moderation queue at /admin in the frontend after signing in.
+    user.role = spec.username === 'suyogplays' ? 'admin' : 'user';
     user.favoriteGames = (spec.favorites || [])
       .map((slug) => gamesBySlug.get(slug))
       .filter(Boolean);
@@ -504,7 +507,7 @@ export async function seedDemoContent({ log = console.log } = {}) {
 
   log('');
   log('  Demo sign-in:');
-  log(`    username: suyogplays    password: ${DEMO_PASSWORD}`);
+  log(`    username: suyogplays    password: ${DEMO_PASSWORD}    (admin)`);
   log(`    (every demo account uses the same password)`);
 }
 

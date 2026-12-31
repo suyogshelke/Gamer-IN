@@ -53,7 +53,7 @@ export const getTrendingGames = asyncHandler(async (req, res) => {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const rows = await Post.aggregate([
-    { $match: { game: { $ne: null }, createdAt: { $gte: since }, visibility: 'public' } },
+    { $match: { game: { $ne: null }, createdAt: { $gte: since }, visibility: 'public', isHidden: { $ne: true } } },
     {
       $group: {
         _id: '$game',
@@ -138,7 +138,7 @@ export const getGamePosts = asyncHandler(async (req, res) => {
   const game = await findGame(req.params.slug);
   const { page, limit, skip } = getPagination(req.query);
 
-  const filter = { game: game._id, visibility: 'public' };
+  const filter = { game: game._id, visibility: 'public', isHidden: { $ne: true } };
   if (req.query.kind) filter.kind = req.query.kind;
 
   const sortSpec =

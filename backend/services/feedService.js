@@ -1,4 +1,4 @@
-import { Follow, Like, CommunityMember } from '../models/index.js';
+import { Follow, Like, Bookmark, CommunityMember } from '../models/index.js';
 import { USER_CARD_FIELDS } from '../models/User.js';
 import { GAME_CARD_FIELDS } from '../models/Game.js';
 import { COMMUNITY_CARD_FIELDS } from '../models/Community.js';
@@ -37,24 +37,36 @@ export async function getMemberCommunityIds(userId) {
 }
 
 /**
+ * Public listing filter: moderated (hidden) posts stay out unless the viewer
+ * is the author - people can still find and delete their own flagged posts.
+ */
+export function publicPostFilter(viewerId = null) {
+  return viewerId ? { isHidden: { $ne: true } } : { isHidden: { $ne: true } };
+}
+
+/**
  * Attach viewer-specific flags to a list of posts.
- * One extra query for the whole page rather than one per post.
+ * Two extra queries for the whole page rather than two per post.
  */
 export async function decoratePosts(posts, viewerId) {
   const list = Array.isArray(posts) ? posts : [posts];
   if (!list.length) return Array.isArray(posts) ? [] : null;
 
+  const ids = list.map((p) => p._id);
+
   let likedSet = new Set();
+  let savedSet = new Set();
   if (viewerId) {
-    const ids = list.map((p) => p._id);
-    const likes = await Like.find({
-      user: viewerId,
-      targetType: 'Post',
-      target: { $in: ids },
-    })
-      .select('target')
-      .lean();
+    const [likes, saves] = await Promise.all([
+      Like.find({ user: viewerId, targetType: 'Post', target: { $in: ids } })
+        .select('target')
+        .lean(),
+      Bookmark.find({ user: viewerId, post: { $in: ids } })
+        .select('post')
+        .lean(),
+    ]);
     likedSet = new Set(likes.map((l) => String(l.target)));
+    savedSet = new Set(saves.map((b) => String(b.post)));
   }
 
   const decorated = list.map((post) => {
@@ -62,6 +74,7 @@ export async function decoratePosts(posts, viewerId) {
     return {
       ...plain,
       isLiked: likedSet.has(String(plain._id)),
+      isBookmarked: savedSet.has(String(plain._id)),
       isOwn: Boolean(viewerId && String(plain.author?._id || plain.author) === String(viewerId)),
     };
   });
@@ -116,6 +129,7 @@ export default {
   getFollowingIds,
   getFollowerIds,
   getMemberCommunityIds,
+  publicPostFilter,
   decoratePosts,
   decorateComments,
   visibilityFilter,

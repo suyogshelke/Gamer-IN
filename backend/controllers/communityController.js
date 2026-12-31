@@ -117,7 +117,7 @@ export const getCommunityPosts = asyncHandler(async (req, res) => {
   const community = await findCommunity(req.params.slug);
   const { page, limit, skip } = getPagination(req.query);
 
-  const filter = { community: community._id };
+  const filter = { community: community._id, isHidden: { $ne: true } };
   if (req.query.kind) filter.kind = req.query.kind;
   const sortSpec =
     req.query.sort === 'top'

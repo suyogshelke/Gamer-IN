@@ -1,6 +1,6 @@
 /**
- * Shared vocabulary for GameRIN. The frontend mirrors these in
- * frontend/src/utils/constants.js - keep the two in sync.
+ * Community moderation vocabulary. Mirrored in frontend/src/utils/constants.js -
+ * keep the two in sync.
  */
 
 export const PLATFORMS = ['PC', 'PlayStation', 'Xbox', 'Nintendo', 'Mobile'];
@@ -39,11 +39,38 @@ export const NOTIFICATION_TYPES = [
   'achievement',
   'community_post',
   'mention',
+  'system',
 ];
 
 export const ACHIEVEMENT_CATEGORIES = ['social', 'content', 'community', 'gaming', 'milestone'];
 
 export const ACHIEVEMENT_RARITIES = ['common', 'rare', 'epic', 'legendary'];
+
+/** Why a post might be reported. */
+export const REPORT_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'violence',
+  'sexual',
+  'misinformation',
+  'other',
+];
+
+/** Triage states for the moderation queue. */
+export const REPORT_STATUSES = ['pending', 'resolved', 'dismissed'];
+
+/** Number of distinct-user reports before a post is auto-hidden pending review. */
+export const AUTO_HIDE_REPORT_THRESHOLD = 3;
+
+/** Suspensions carry a reason for the audit trail and the banned screen. */
+export const SUSPENSION_REASONS = [
+  'spam',
+  'harassment',
+  'hate',
+  'sexual content',
+  'other',
+];
 
 /** Reputation awarded for each action. Tuned so posting beats spam-liking. */
 export const REPUTATION = {
@@ -68,6 +95,10 @@ export default {
   NOTIFICATION_TYPES,
   ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENT_RARITIES,
+  REPORT_REASONS,
+  REPORT_STATUSES,
+  AUTO_HIDE_REPORT_THRESHOLD,
+  SUSPENSION_REASONS,
   REPUTATION,
   USER_ROLES,
 };

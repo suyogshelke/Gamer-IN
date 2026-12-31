@@ -17,6 +17,8 @@ export const authApi = {
   me: () => api.get('/auth/me'),
   changePassword: (payload) => api.put('/auth/password', payload),
   checkUsername: (username) => api.get('/auth/check-username', { params: { username } }),
+  forgotPassword: (payload) => api.post('/auth/forgot-password', payload),
+  resetPassword: (payload) => api.post('/auth/reset-password', payload),
 };
 
 // --- Users / profiles ------------------------------------------------------
@@ -34,6 +36,7 @@ export const usersApi = {
   updateProfile: (payload) => api.put('/users/me', payload),
   updateAvatar: (formData) => api.put('/users/me/avatar', formData),
   updateBanner: (formData) => api.put('/users/me/banner', formData),
+  deleteAccount: (payload) => api.delete('/users/me', { data: payload }),
   addFavorite: (gameId) => api.post(`/users/me/favorites/${gameId}`),
   removeFavorite: (gameId) => api.delete(`/users/me/favorites/${gameId}`),
   setCurrentlyPlaying: (payload) => api.put('/users/me/currently-playing', payload),
@@ -54,6 +57,9 @@ export const postsApi = {
   like: (id) => api.post(`/posts/${id}/like`),
   unlike: (id) => api.delete(`/posts/${id}/like`),
   likes: (id, params) => api.get(`/posts/${id}/likes`, { params }),
+  bookmark: (id) => api.post(`/posts/${id}/bookmark`),
+  unbookmark: (id) => api.delete(`/posts/${id}/bookmark`),
+  bookmarks: (params) => api.get('/users/me/bookmarks', { params }),
   view: (id) => api.post(`/posts/${id}/view`),
 
   comments: (postId, params) => api.get(`/posts/${postId}/comments`, { params }),
@@ -113,4 +119,26 @@ export const searchApi = {
   query: (q, params) => api.get('/search', { params: { q, ...params } }),
   explore: () => api.get('/search/explore'),
   byTag: (tag, params) => api.get(`/search/tags/${tag}`, { params }),
+};
+
+// --- Moderation ------------------------------------------------------------
+export const reportsApi = {
+  create: (payload) => api.post('/reports', payload),
+};
+
+// --- Admin / moderation queue ---------------------------------------------
+export const adminApi = {
+  reports: (params) => api.get('/admin/reports', { params }),
+  resolveReport: (id, payload) => api.put(`/admin/reports/${id}`, payload),
+  users: (params) => api.get('/admin/users', { params }),
+  suspendUser: (id, payload) => api.put(`/admin/users/${id}/suspend`, payload),
+  unsuspendUser: (id) => api.put(`/admin/users/${id}/unsuspend`),
+};
+
+// --- Squads (LFG) ----------------------------------------------------------
+export const squadsApi = {
+  list: (params) => api.get('/squads', { params }),
+  create: (payload) => api.post('/squads', payload),
+  join: (id) => api.post(`/squads/${id}/join`),
+  leave: (id) => api.post(`/squads/${id}/leave`),
 };

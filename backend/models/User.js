@@ -55,6 +55,8 @@ const userSchema = new Schema(
       minlength: [8, 'Password must be at least 8 characters'],
       select: false,
     },
+    resetPasswordOtp: String,
+    resetPasswordOtpExpire: Date,
 
     // --- Gaming identity -------------------------------------------------
     gamerId: { type: String, unique: true, index: true },
@@ -74,6 +76,14 @@ const userSchema = new Schema(
     role: { type: String, enum: USER_ROLES, default: 'user' },
     isCreator: { type: Boolean, default: false },
     reputation: { type: Number, default: 0, min: 0 },
+
+    /**
+     * Moderation: a suspended user is locked out at sign-in and every
+     * authenticated request. Reasons feed the banned screen and audit trail.
+     */
+    isSuspended: { type: Boolean, default: false, index: true },
+    suspensionReason: { type: String, default: '' },
+    suspensionNote: { type: String, default: '' },
 
     /**
      * Denormalised counters. Reading a profile shouldn't cost six count()
