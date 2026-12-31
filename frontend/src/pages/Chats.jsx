@@ -42,6 +42,7 @@ export default function Chats() {
   const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
   const typingTimerRef = useRef(null);
+  const chatInputRef = useRef(null);
   const endRef = useRef(null);
 
   const loadInbox = useCallback(async () => {
@@ -62,33 +63,45 @@ export default function Chats() {
     loadInbox();
   }, [loadInbox]);
 
-  // Handle ?user=<id> shortcut from Profile "Message" button.
+  // Handle ?user=<id> shortcut from Profile "Chat" button or ?squad=<id> from Squad Up.
+  const targetUserParam = searchParams.get('user');
+  const targetSquadParam = searchParams.get('squad');
+
   useEffect(() => {
-    const targetUser = searchParams.get('user');
-    const targetSquad = searchParams.get('squad');
-    if (targetSquad) {
+    if (targetSquadParam) {
       setTab('squads');
-      setActiveSquadId(targetSquad);
+      setActiveSquadId(targetSquadParam);
       setActiveConvId(null);
       return;
     }
-    if (!targetUser) return;
+    if (!targetUserParam) return;
+    let alive = true;
     chatsApi
-      .openWith(targetUser)
+      .openWith(targetUserParam)
       .then((res) => {
+        if (!alive) return;
         const conv = res.conversation;
         if (!conv) return;
         setTab('dm');
         setActiveSquadId(null);
+        setConversations((prev) => {
+          const rest = prev.filter((c) => String(c._id) !== String(conv._id));
+          return [conv, ...rest];
+        });
         setActiveConvId(conv._id);
-        setSearchParams({}, { replace: true });
+        setCanReply(true);
+        navigate(`/chats/${conv._id}`, { replace: true });
         loadInbox();
       })
       .catch((err) => {
+        if (!alive) return;
         toast.error(err.message || 'Could not start conversation');
         setSearchParams({}, { replace: true });
       });
-  }, [searchParams, setSearchParams, loadInbox, toast]);
+    return () => {
+      alive = false;
+    };
+  }, [targetUserParam, targetSquadParam, navigate, setSearchParams, loadInbox, toast]);
 
   useEffect(() => {
     if (paramConvId) {
@@ -98,17 +111,18 @@ export default function Chats() {
     }
   }, [paramConvId]);
 
-  // Auto-select first conversation on desktop if none active yet.
+  // Auto-select first conversation on desktop only when no deep-link target is pending.
   useEffect(() => {
+    if (targetUserParam || targetSquadParam) return;
     if (tab === 'dm' && !activeConvId && conversations.length > 0 && window.innerWidth > 760) {
       setActiveConvId(conversations[0]._id);
     }
     if (tab === 'squads' && !activeSquadId && squads.length > 0 && window.innerWidth > 760) {
       setActiveSquadId(squads[0]._id);
     }
-  }, [tab, activeConvId, activeSquadId, conversations, squads]);
+  }, [tab, activeConvId, activeSquadId, conversations, squads, targetUserParam, targetSquadParam]);
 
-  // Load messages for selected DM conversation.
+  // Load messages for selected DM conversation and focus chatbox.
   useEffect(() => {
     if (tab !== 'dm' || !activeConvId) {
       setMessages([]);
@@ -122,11 +136,12 @@ export default function Chats() {
       .then((res) => {
         if (!alive) return;
         setMessages(res.items || []);
-        setCanReply(res.isFriend !== false);
+        setCanReply(true);
         setConversations((prev) =>
           prev.map((c) => (String(c._id) === String(activeConvId) ? { ...c, unreadCount: 0 } : c))
         );
         refreshCounts();
+        setTimeout(() => chatInputRef.current?.focus(), 60);
       })
       .catch((err) => {
         if (alive) toast.error(err.message || 'Could not load messages');
@@ -286,7 +301,7 @@ export default function Chats() {
                 style={{ justifyContent: 'center' }}
                 onClick={() => setTab('dm')}
               >
-                <Icon name="chat" size={14} /> Friends ({conversations.length})
+                <Icon name="chat" size={14} /> Direct ({conversations.length})
               </button>
               <button
                 type="button"
@@ -302,7 +317,7 @@ export default function Chats() {
               <input
                 className="input grow"
                 style={{ padding: '7px 10px', fontSize: 13 }}
-                placeholder={tab === 'dm' ? 'Search friends…' : 'Search joined squads…'}
+                placeholder={tab === 'dm' ? 'Search chats…' : 'Search joined squads…'}
                 value={filterQ}
                 onChange={(e) => setFilterQ(e.target.value)}
               />
@@ -320,10 +335,10 @@ export default function Chats() {
 
             {tab === 'dm' && showNewDm && (
               <div className="squad-roster mt-10 fade-in" style={{ maxHeight: 190, overflowY: 'auto' }}>
-                <div className="text-xs dim mb-6">Start a chat with a mutual friend:</div>
+                <div className="text-xs dim mb-6">Mutual friends:</div>
                 {friends.length === 0 ? (
                   <div className="text-xs dim">
-                    Follow gamers who follow you back to unlock 1-on-1 DMs.
+                    Visit any gamer profile and click Chat, or follow each other to appear here.
                   </div>
                 ) : (
                   <div className="col gap-6">
@@ -352,9 +367,7 @@ export default function Chats() {
             {!loadingList && tab === 'dm' && (
               filteredConvs.length === 0 ? (
                 <div className="text-sm dim center" style={{ padding: 24 }}>
-                  {friends.length > 0
-                    ? 'Click + above to message a friend!'
-                    : 'Mutual friends can chat privately here.'}
+                  Visit any gamer&apos;s profile and click <b>Chat</b>, or tap + to message a friend.
                 </div>
               ) : (
                 filteredConvs.map((c) => {
@@ -558,6 +571,7 @@ export default function Chats() {
                 {canReply ? (
                   <form className="row gap-8" onSubmit={sendDm}>
                     <input
+                      ref={chatInputRef}
                       className="input grow"
                       maxLength={2000}
                       placeholder={`Message @${activeConv.peer?.username}…`}

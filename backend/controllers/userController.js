@@ -101,7 +101,7 @@ export const getProfile = asyncHandler(async (req, res) => {
         isFollowing,
         followsYou,
         isFriend,
-        canMessage: isFriend && !isBlocked,
+        canMessage: !isBlocked,
         isBlocked,
         isMuted,
         isSelf,

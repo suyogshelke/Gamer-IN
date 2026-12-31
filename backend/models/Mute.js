@@ -18,3 +18,4 @@ muteSchema.index({ muter: 1, muted: 1 }, { unique: true });
 
 const Mute = model('Mute', muteSchema);
 export default Mute;
+

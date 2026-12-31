@@ -188,3 +188,4 @@ export default function SquadLobbyChat({ squadId, isClosed = false, onSquadChang
     </div>
   );
 }
+

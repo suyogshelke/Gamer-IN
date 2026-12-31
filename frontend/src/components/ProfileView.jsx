@@ -114,9 +114,13 @@ export default function ProfileView({ username, onEdit }) {
                   <button className="btn btn-outline btn-sm" onClick={onEdit}>Edit profile</button>
                 ) : (
                   <>
-                    {user.canMessage && (
-                      <Link to={`/chats?user=${user._id}`} className="btn btn-outline btn-sm">
-                        <Icon name="chat" size={14} /> Message
+                    {!user.isBlocked && (
+                      <Link
+                        to={me ? `/chats?user=${user._id}` : '/login'}
+                        state={!me ? { from: { pathname: '/chats', search: `?user=${user._id}` } } : undefined}
+                        className="btn btn-outline btn-sm"
+                      >
+                        <Icon name="chat" size={14} /> Chat
                       </Link>
                     )}
                     {!user.isBlocked && <FollowButton user={user} size="md" />}

@@ -98,3 +98,4 @@ export async function areMutualFriends(userA, userB) {
 }
 
 export default { getSafetySets, isBlockedBetween, areMutualFriends };
+

@@ -18,3 +18,4 @@ blockSchema.index({ blocker: 1, blocked: 1 }, { unique: true });
 
 const Block = model('Block', blockSchema);
 export default Block;
+

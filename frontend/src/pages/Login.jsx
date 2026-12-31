@@ -11,7 +11,8 @@ export default function Login() {
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = location.state?.from?.pathname || '/';
+  const fromState = location.state?.from;
+  const from = fromState ? `${fromState.pathname || '/'}${fromState.search || ''}` : '/';
 
   const [form, setForm] = useState({ identifier: '', password: '' });
   const [busy, setBusy] = useState(false);

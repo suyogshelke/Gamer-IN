@@ -19,3 +19,4 @@ conversationSchema.index({ participants: 1, lastMessageAt: -1 });
 
 const Conversation = model('Conversation', conversationSchema);
 export default Conversation;
+

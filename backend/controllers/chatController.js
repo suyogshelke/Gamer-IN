@@ -161,9 +161,6 @@ export const openConversation = asyncHandler(async (req, res) => {
   const isFriend = await areMutualFriends(req.userId, targetId);
 
   if (!conv) {
-    if (!isFriend) {
-      throw ApiError.forbidden('Follow each other (mutual friends) before starting a direct message');
-    }
     const created = await Conversation.create({
       participants,
       participantKey,
@@ -258,9 +255,6 @@ export const sendDirectMessage = asyncHandler(async (req, res) => {
 
   if (await isBlockedBetween(viewer, peerId)) {
     throw ApiError.forbidden('Direct messages are unavailable because of a user block');
-  }
-  if (!(await areMutualFriends(viewer, peerId))) {
-    throw ApiError.forbidden('Mutual friendship is required to send direct messages');
   }
 
   const content = String(req.body.content || '').trim();
@@ -359,3 +353,4 @@ export default {
   sendDirectMessage,
   markConversationRead,
 };
+

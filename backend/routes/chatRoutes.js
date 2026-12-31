@@ -34,3 +34,4 @@ router.post(
 router.put('/:id/read', chat.markConversationRead);
 
 export default router;
+

@@ -124,3 +124,4 @@ export const unmuteUser = asyncHandler(async (req, res) => {
 });
 
 export default { getMySafety, blockUser, unblockUser, muteUser, unmuteUser };
+

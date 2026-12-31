@@ -144,3 +144,4 @@ export function emitToConversation(conversationId, event, payload) {
 }
 
 export default { initSocketServer, emitToUser, emitToSquad, emitToConversation };
+

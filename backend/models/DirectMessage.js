@@ -26,3 +26,4 @@ directMessageSchema.pre('validate', function (next) {
 
 const DirectMessage = model('DirectMessage', directMessageSchema);
 export default DirectMessage;
+

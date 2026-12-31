@@ -17,3 +17,4 @@ squadMessageSchema.index({ squad: 1, createdAt: 1 });
 
 const SquadMessage = model('SquadMessage', squadMessageSchema);
 export default SquadMessage;
+
