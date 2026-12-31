@@ -23,13 +23,26 @@ const LINK_META = {
   steam: { label: 'Steam' },
 };
 
-function Stat({ n, label }) {
-  return (
-    <div className="profile-stat">
+function Stat({ n, label, to, state }) {
+  const inner = (
+    <>
       <b>{compactNumber(n)}</b>
       <span>{label}</span>
-    </div>
+    </>
   );
+  if (to) {
+    return (
+      <Link
+        to={to}
+        state={state}
+        className="profile-stat profile-stat-link"
+        aria-label={`View ${compactNumber(n)} ${label}`}
+      >
+        {inner}
+      </Link>
+    );
+  }
+  return <div className="profile-stat">{inner}</div>;
 }
 
 function safeExternalHref(raw) {
@@ -194,11 +207,31 @@ export default function ProfileView({ username, onEdit }) {
               })}
             </div>
 
-            <div className="row gap-20 mt-16">
-              <Stat n={user.counts?.posts || 0} label="Posts" />
-              <Stat n={user.counts?.followers || 0} label="Followers" />
-              <Stat n={user.counts?.following || 0} label="Following" />
-              <Stat n={user.counts?.achievements || 0} label="Achievements" />
+            <div className="row gap-20 wrap mt-16">
+              <Stat
+                n={user.counts?.posts || 0}
+                label="Posts"
+                to={`/u/${user.username}/posts`}
+                state={{ backTo: isSelf ? '/profile' : `/u/${user.username}` }}
+              />
+              <Stat
+                n={user.counts?.followers || 0}
+                label="Followers"
+                to={`/u/${user.username}/followers`}
+                state={{ backTo: isSelf ? '/profile' : `/u/${user.username}` }}
+              />
+              <Stat
+                n={user.counts?.following || 0}
+                label="Following"
+                to={`/u/${user.username}/following`}
+                state={{ backTo: isSelf ? '/profile' : `/u/${user.username}` }}
+              />
+              <Stat
+                n={user.counts?.achievements || 0}
+                label="Achievements"
+                to={`/u/${user.username}/achievements`}
+                state={{ backTo: isSelf ? '/profile' : `/u/${user.username}` }}
+              />
             </div>
 
             <div className="card card-pad mt-16">

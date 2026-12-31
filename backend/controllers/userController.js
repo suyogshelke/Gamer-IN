@@ -116,10 +116,13 @@ export const getProfile = asyncHandler(async (req, res) => {
  * Respects visibility: followers-only posts are hidden unless you follow them.
  */
 export const getUserPosts = asyncHandler(async (req, res) => {
-  const user = await User.findOne({ username: String(req.params.username).toLowerCase() })
-    .select('_id')
+  const user = await User.findOne({
+    username: String(req.params.username || '').toLowerCase(),
+    onboardingCompleted: { $ne: false },
+  })
+    .select('_id isSuspended')
     .lean();
-  if (!user) throw ApiError.notFound('No gamer found with that username');
+  if (!user || user.isSuspended) throw ApiError.notFound('No gamer found with that username');
 
   const viewerId = req.userId;
   const isSelf = Boolean(viewerId && String(viewerId) === String(user._id));
@@ -561,10 +564,19 @@ export const getCreators = asyncHandler(async (req, res) => {
 
 /** GET /api/users/:username/achievements */
 export const getUserAchievements = asyncHandler(async (req, res) => {
-  const user = await User.findOne({ username: String(req.params.username).toLowerCase() })
-    .select('_id username')
+  const user = await User.findOne({
+    username: String(req.params.username || '').toLowerCase(),
+    onboardingCompleted: { $ne: false },
+  })
+    .select('_id username isSuspended')
     .lean();
-  if (!user) throw ApiError.notFound('No gamer found with that username');
+  if (!user || user.isSuspended) throw ApiError.notFound('No gamer found with that username');
+
+  const viewerId = req.userId;
+  const isSelf = Boolean(viewerId && String(viewerId) === String(user._id));
+  if (viewerId && !isSelf && (await isBlockedBetween(viewerId, user._id))) {
+    return res.json({ success: true, data: { items: [] } });
+  }
 
   const rows = await UserAchievement.find({ user: user._id })
     .sort({ unlockedAt: -1 })

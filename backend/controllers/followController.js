@@ -4,9 +4,10 @@ import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { REPUTATION } from '../utils/constants.js';
+import { levelProgress } from '../utils/level.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
-import { isBlockedBetween } from '../services/safetyService.js';
+import { isBlockedBetween, getSafetySets } from '../services/safetyService.js';
 
 /** POST /api/users/:id/follow */
 export const followUser = asyncHandler(async (req, res) => {
@@ -14,8 +15,12 @@ export const followUser = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(targetId)) throw ApiError.badRequest('Invalid user id');
   if (String(targetId) === String(req.userId)) throw ApiError.badRequest('You cannot follow yourself');
 
-  const target = await User.findById(targetId).select('_id username counts');
-  if (!target) throw ApiError.notFound('That gamer no longer exists');
+  const target = await User.findById(targetId)
+    .select('_id username counts isSuspended onboardingCompleted')
+    .lean();
+  if (!target || target.isSuspended || target.onboardingCompleted === false) {
+    throw ApiError.notFound('That gamer no longer exists');
+  }
 
   if (await isBlockedBetween(req.userId, targetId)) {
     throw ApiError.forbidden('You cannot follow this user due to a block');
@@ -80,43 +85,72 @@ export const unfollowUser = asyncHandler(async (req, res) => {
 
 /** Shared list builder for followers/following, including the viewer's own follow state. */
 async function listRelations(req, res, { direction }) {
-  const user = await User.findOne({ username: String(req.params.username).toLowerCase() })
-    .select('_id')
+  const user = await User.findOne({
+    username: String(req.params.username || '').toLowerCase(),
+    onboardingCompleted: { $ne: false },
+  })
+    .select('_id isSuspended')
     .lean();
-  if (!user) throw ApiError.notFound('No gamer found with that username');
+  if (!user || user.isSuspended) throw ApiError.notFound('No gamer found with that username');
 
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 24 });
+  const isSelfViewer = Boolean(req.userId && String(req.userId) === String(user._id));
+  const safety = req.userId ? await getSafetySets(req.userId) : null;
+
+  if (req.userId && !isSelfViewer && safety?.bilateralBlockedIds.has(String(user._id))) {
+    return res.json({ success: true, data: buildPage({ items: [], total: 0, page, limit }) });
+  }
+
   const filter = direction === 'followers' ? { following: user._id } : { follower: user._id };
   const populatePath = direction === 'followers' ? 'follower' : 'following';
 
-  const [rows, total] = await Promise.all([
-    Follow.find(filter)
-      .sort({ createdAt: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate({
-        path: populatePath,
-        select: 'username displayName avatar gamerId isCreator bio reputation counts platforms',
-      })
-      .lean(),
-    Follow.countDocuments(filter),
-  ]);
+  const relRows = await Follow.find(filter)
+    .sort({ createdAt: -1 })
+    .select(`${populatePath} createdAt`)
+    .lean();
 
-  const people = rows.map((r) => r[populatePath]).filter(Boolean);
+  const orderedIds = relRows.map((r) => r[populatePath]).filter(Boolean);
+  if (orderedIds.length === 0) {
+    return res.json({ success: true, data: buildPage({ items: [], total: 0, page, limit }) });
+  }
+
+  const userQuery = {
+    _id: { $in: orderedIds },
+    isSuspended: { $ne: true },
+    onboardingCompleted: { $ne: false },
+  };
+  if (safety?.bilateralBlockedObjectIds?.length) {
+    userQuery._id = { $in: orderedIds, $nin: safety.bilateralBlockedObjectIds };
+  }
+
+  const activeUsers = await User.find(userQuery)
+    .select('username displayName avatar gamerId isCreator bio reputation counts platforms')
+    .lean();
+
+  const userMap = new Map(activeUsers.map((u) => [String(u._id), u]));
+  const orderedPeople = [];
+  for (const id of orderedIds) {
+    const u = userMap.get(String(id));
+    if (u) orderedPeople.push(u);
+  }
+
+  const total = orderedPeople.length;
+  const pagePeople = orderedPeople.slice(skip, skip + limit);
 
   let followingSet = new Set();
-  if (req.userId && people.length) {
+  if (req.userId && pagePeople.length) {
     const mine = await Follow.find({
       follower: req.userId,
-      following: { $in: people.map((p) => p._id) },
+      following: { $in: pagePeople.map((p) => p._id) },
     })
       .select('following')
       .lean();
     followingSet = new Set(mine.map((m) => String(m.following)));
   }
 
-  const items = people.map((p) => ({
+  const items = pagePeople.map((p) => ({
     ...p,
+    level: levelProgress(p.reputation || 0).level,
     isFollowing: followingSet.has(String(p._id)),
     isSelf: Boolean(req.userId && String(p._id) === String(req.userId)),
   }));

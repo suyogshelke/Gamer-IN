@@ -15,6 +15,7 @@ import Creators from './pages/Creators.jsx';
 import Achievements from './pages/Achievements.jsx';
 import Profile from './pages/Profile.jsx';
 import UserProfile from './pages/UserProfile.jsx';
+import UserCollection from './pages/UserCollection.jsx';
 import PostDetails from './pages/PostDetails.jsx';
 import Notifications from './pages/Notifications.jsx';
 import Chats from './pages/Chats.jsx';
@@ -82,6 +83,14 @@ function OnboardingGate({ children }) {
   return children;
 }
 
+function ProfileCollectionRedirect() {
+  const { user } = useAuth();
+  const location = useLocation();
+  const section = location.pathname.split('/')[2] || 'posts';
+  if (!user) return null;
+  return <Navigate to={`/u/${user.username}/${section}`} replace state={{ backTo: '/profile' }} />;
+}
+
 function MainLayoutGuard() {
   const { user, isAuthed, loading } = useAuth();
   if (!loading && isAuthed && user?.onboardingCompleted === false) {
@@ -117,10 +126,12 @@ export default function App() {
           <Route path="/tags/:tag" element={<Search />} />
           <Route path="/post/:id" element={<PostDetails />} />
           <Route path="/u/:username" element={<UserProfile />} />
+          <Route path="/u/:username/:section" element={<UserCollection />} />
 
           <Route path="/saved" element={<RequireAuth><Saved /></RequireAuth>} />
 
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+          <Route path="/profile/:section" element={<RequireAuth><ProfileCollectionRedirect /></RequireAuth>} />
           <Route path="/chats" element={<RequireAuth><Chats /></RequireAuth>} />
           <Route path="/chats/:id" element={<RequireAuth><Chats /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
