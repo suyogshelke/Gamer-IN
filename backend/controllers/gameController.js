@@ -3,8 +3,8 @@ import { Game, Post, Community, User } from '../models/index.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
-import { escapeRegex } from '../utils/text.js';
-import { PLATFORMS, GENRES } from '../utils/constants.js';
+import { escapeRegex, sanitizeExternalUrl } from '../utils/text.js';
+import { PLATFORMS, GENRES, POST_KINDS } from '../utils/constants.js';
 import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
 
 /** GET /api/games/meta - the platform and genre vocabulary, for filter UIs. */
@@ -139,7 +139,7 @@ export const getGamePosts = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
 
   const filter = { game: game._id, visibility: 'public', isHidden: { $ne: true } };
-  if (req.query.kind) filter.kind = req.query.kind;
+  if (req.query.kind && POST_KINDS.includes(req.query.kind)) filter.kind = req.query.kind;
 
   const sortSpec =
     req.query.sort === 'top' ? { 'counts.likes': -1, createdAt: -1 } : { createdAt: -1 };
@@ -165,6 +165,8 @@ export const createGame = asyncHandler(async (req, res) => {
     req.body;
 
   if (!title || !title.trim()) throw ApiError.badRequest('Game title is required');
+  const cleanCover = cover ? sanitizeExternalUrl(cover, { requireHttp: true, maxLen: 500 }) : '';
+  if (cleanCover === null) throw ApiError.badRequest('Cover must be a valid http(s) URL');
 
   const game = await Game.create({
     title: title.trim(),
@@ -173,7 +175,7 @@ export const createGame = asyncHandler(async (req, res) => {
     developer: developer?.trim() || '',
     publisher: publisher?.trim() || '',
     releaseDate: releaseDate || null,
-    cover: cover || '',
+    cover: cleanCover,
     platforms: Array.isArray(platforms) ? platforms.filter((p) => PLATFORMS.includes(p)) : [],
     genres: Array.isArray(genres) ? genres.filter((g) => GENRES.includes(g)) : [],
   });
@@ -196,7 +198,17 @@ export const updateGame = asyncHandler(async (req, res) => {
     'isFeatured',
   ];
   for (const key of allowed) {
-    if (req.body[key] !== undefined) game[key] = req.body[key];
+    if (req.body[key] !== undefined) {
+      if (key === 'cover' || key === 'banner') {
+        const clean = req.body[key]
+          ? sanitizeExternalUrl(req.body[key], { requireHttp: true, maxLen: 500 })
+          : '';
+        if (clean === null) throw ApiError.badRequest(`${key} must be a valid http(s) URL`);
+        game[key] = clean;
+      } else {
+        game[key] = req.body[key];
+      }
+    }
   }
   if (Array.isArray(req.body.platforms)) {
     game.platforms = req.body.platforms.filter((p) => PLATFORMS.includes(p));

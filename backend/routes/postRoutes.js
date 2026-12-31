@@ -5,7 +5,7 @@ import * as comments from '../controllers/commentController.js';
 import * as bookmarks from '../controllers/bookmarkController.js';
 import { protect, optionalAuth } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
-import { uploadPostMedia, enforceImageSize } from '../middleware/upload.js';
+import { uploadPostMedia, enforceImageSize, validateUploadedMedia } from '../middleware/upload.js';
 
 const router = Router();
 
@@ -15,7 +15,7 @@ router.get('/feed', protect, posts.getFeed);
 router
   .route('/')
   .get(optionalAuth, posts.listPosts)
-  .post(protect, uploadPostMedia, enforceImageSize, posts.createPost);
+  .post(protect, uploadPostMedia, enforceImageSize, validateUploadedMedia('posts'), posts.createPost);
 
 // --- A single post -------------------------------------------------------
 router

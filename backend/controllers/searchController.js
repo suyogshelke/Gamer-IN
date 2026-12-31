@@ -28,7 +28,7 @@ export const search = asyncHandler(async (req, res) => {
 
   const [gamers, games, communities, posts] = await Promise.all([
     wants('gamers')
-      ? User.find({ $or: [{ username: rx }, { displayName: rx }, { gamerId: rx }] })
+      ? User.find({ isSuspended: { $ne: true }, $or: [{ username: rx }, { displayName: rx }, { gamerId: rx }] })
           .select('username displayName avatar gamerId isCreator reputation counts bio platforms')
           .sort({ reputation: -1 })
           .limit(limit)
@@ -119,7 +119,7 @@ export const explore = asyncHandler(async (req, res) => {
       .limit(12)
       .populate(POST_POPULATE)
       .lean(),
-    User.find({})
+    User.find({ isSuspended: { $ne: true } })
       .sort({ reputation: -1, 'counts.followers': -1 })
       .limit(8)
       .select('username displayName avatar gamerId isCreator reputation counts bio platforms')
@@ -130,7 +130,7 @@ export const explore = asyncHandler(async (req, res) => {
       .select('name slug type emoji icon counts isOfficial')
       .lean(),
     Post.aggregate([
-      { $match: { visibility: 'public', createdAt: { $gte: since }, tags: { $ne: [] } } },
+      { $match: { visibility: 'public', isHidden: { $ne: true }, createdAt: { $gte: since }, tags: { $ne: [] } } },
       { $unwind: '$tags' },
       { $group: { _id: '$tags', count: { $sum: 1 } } },
       { $sort: { count: -1 } },

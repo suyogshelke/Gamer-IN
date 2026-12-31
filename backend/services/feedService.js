@@ -1,3 +1,4 @@
+import ApiError from '../utils/ApiError.js';
 import { Follow, Like, Bookmark, CommunityMember } from '../models/index.js';
 import { USER_CARD_FIELDS } from '../models/User.js';
 import { GAME_CARD_FIELDS } from '../models/Game.js';
@@ -123,6 +124,28 @@ export function visibilityFilter(viewerId, { isSelf = false, isFollowing = false
   return { visibility: { $in: allowed } };
 }
 
+/**
+ * Enforce hidden-post and followers-only post authorization consistently
+ * across post details, comments, likes, and bookmarks.
+ */
+export async function assertCanViewPost(post, viewerId = null, viewerRole = null) {
+  if (!post) throw ApiError.notFound('Post not found');
+  const authorId = String(post.author?._id || post.author);
+  const isOwner = Boolean(viewerId && authorId === String(viewerId));
+  const isAdmin = viewerRole === 'admin';
+
+  if (post.isHidden && !isOwner && !isAdmin) {
+    throw ApiError.notFound('Post not found');
+  }
+
+  if (post.visibility === 'followers' && !isOwner && !isAdmin) {
+    const allowed = viewerId
+      ? await Follow.exists({ follower: viewerId, following: authorId })
+      : false;
+    if (!allowed) throw ApiError.forbidden('This post is only visible to followers');
+  }
+}
+
 export default {
   POST_POPULATE,
   COMMENT_POPULATE,
@@ -133,4 +156,5 @@ export default {
   decoratePosts,
   decorateComments,
   visibilityFilter,
+  assertCanViewPost,
 };

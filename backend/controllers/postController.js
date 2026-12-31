@@ -24,6 +24,7 @@ import {
   getFollowingIds,
   getMemberCommunityIds,
   publicPostFilter,
+  assertCanViewPost,
 } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
@@ -227,29 +228,16 @@ export const listPosts = asyncHandler(async (req, res) => {
 
 /** GET /api/posts/:id */
 export const getPost = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
   const post = await Post.findById(req.params.id).populate(POST_POPULATE);
-  if (!post) throw ApiError.notFound('Post not found');
-
-  // Moderated posts stay reachable for their author (so they can see/delete)
-  // and for admins - everyone else gets the standard 404.
-  const isOwner = req.userId && String(post.author._id) === String(req.userId);
-  const isAdmin = req.user?.role === 'admin';
-  if (post.isHidden && !isOwner && !isAdmin) {
-    throw ApiError.notFound('Post not found');
-  }
-
-  if (post.visibility === 'followers' && !isOwner) {
-    const allowed = req.userId
-      ? await Follow.exists({ follower: req.userId, following: post.author._id })
-      : false;
-    if (!allowed) throw ApiError.forbidden('This post is only visible to followers');
-  }
+  await assertCanViewPost(post, req.userId, req.user?.role);
 
   res.json({ success: true, data: { post: await decoratePosts(post, req.userId) } });
 });
 
 /** PUT /api/posts/:id - text, game, platform and visibility only; media is immutable. */
 export const updatePost = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
   const post = await Post.findById(req.params.id);
   if (!post) throw ApiError.notFound('Post not found');
   if (String(post.author) !== String(req.userId)) {
@@ -266,7 +254,14 @@ export const updatePost = asyncHandler(async (req, res) => {
     post.tags = extractTags(content);
   }
   if (gameId !== undefined) {
-    post.game = gameId && mongoose.isValidObjectId(gameId) ? gameId : null;
+    if (!gameId) {
+      post.game = null;
+    } else {
+      if (!mongoose.isValidObjectId(gameId)) throw ApiError.badRequest('Invalid game id');
+      const game = await Game.findById(gameId).select('_id').lean();
+      if (!game) throw ApiError.notFound('Game not found');
+      post.game = game._id;
+    }
   }
   if (platform !== undefined) {
     if (platform && !PLATFORMS.includes(platform)) throw ApiError.badRequest('Unknown platform');
@@ -291,6 +286,7 @@ export const updatePost = asyncHandler(async (req, res) => {
  * notifications, uploaded media and all the denormalised counters.
  */
 export const deletePost = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
   const post = await Post.findById(req.params.id);
   if (!post) throw ApiError.notFound('Post not found');
 
@@ -336,8 +332,9 @@ export const deletePost = asyncHandler(async (req, res) => {
  * duplicate-key error here is a normal outcome, not a server fault.
  */
 export const likePost = asyncHandler(async (req, res) => {
-  const post = await Post.findById(req.params.id).select('author counts');
-  if (!post) throw ApiError.notFound('Post not found');
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
+  const post = await Post.findById(req.params.id).select('author counts visibility isHidden');
+  await assertCanViewPost(post, req.userId, req.user?.role);
 
   try {
     await Like.create({ user: req.userId, targetType: 'Post', target: post._id });
@@ -368,6 +365,7 @@ export const likePost = asyncHandler(async (req, res) => {
 
 /** DELETE /api/posts/:id/like */
 export const unlikePost = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
   const post = await Post.findById(req.params.id).select('author counts');
   if (!post) throw ApiError.notFound('Post not found');
 
@@ -397,6 +395,10 @@ export const unlikePost = asyncHandler(async (req, res) => {
 
 /** GET /api/posts/:id/likes - who liked this. */
 export const getPostLikes = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
+  const post = await Post.findById(req.params.id).select('author visibility isHidden').lean();
+  await assertCanViewPost(post, req.userId, req.user?.role);
+
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 30 });
   const filter = { targetType: 'Post', target: req.params.id };
 
@@ -418,6 +420,7 @@ export const getPostLikes = asyncHandler(async (req, res) => {
 
 /** POST /api/posts/:id/view - fire-and-forget view counter for clips. */
 export const registerView = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
   await Post.findByIdAndUpdate(req.params.id, { $inc: { 'counts.views': 1 } });
   res.json({ success: true, data: { ok: true } });
 });

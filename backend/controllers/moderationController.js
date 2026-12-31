@@ -91,6 +91,7 @@ export const listReports = asyncHandler(async (req, res) => {
  * Resolve one report. Deleting the post resolves every pending report on it.
  */
 export const resolveReport = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid report id');
   const { action, note } = req.body;
   const report = await Report.findById(req.params.id);
   if (!report) throw ApiError.notFound('Report not found');
@@ -199,6 +200,7 @@ export const suspendUser = asyncHandler(async (req, res) => {
   target.isSuspended = true;
   target.suspensionReason = SUSPENSION_REASONS.includes(reason) ? reason : 'other';
   target.suspensionNote = String(note).slice(0, 300);
+  target.tokenVersion = (target.tokenVersion || 0) + 1;
   await target.save({ validateBeforeSave: false });
 
   res.json({
@@ -209,6 +211,7 @@ export const suspendUser = asyncHandler(async (req, res) => {
 
 /** PUT /api/admin/users/:id/unsuspend */
 export const unsuspendUser = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid user id');
   const target = await User.findById(req.params.id);
   if (!target) throw ApiError.notFound('User not found');
 

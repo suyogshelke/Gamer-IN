@@ -57,6 +57,8 @@ const userSchema = new Schema(
     },
     resetPasswordOtp: String,
     resetPasswordOtpExpire: Date,
+    resetPasswordOtpAttempts: { type: Number, default: 0 },
+    tokenVersion: { type: Number, default: 0 },
 
     // --- Gaming identity -------------------------------------------------
     gamerId: { type: String, unique: true, index: true },

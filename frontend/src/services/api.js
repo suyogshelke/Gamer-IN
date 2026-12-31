@@ -59,7 +59,9 @@ api.interceptors.response.use(
   (error) => {
     if (error.response) {
       const { status, data } = error.response;
+      const fieldDetail = data?.fields ? Object.values(data.fields).find(Boolean) : null;
       const message =
+        (data?.message === 'Please check the highlighted fields' && fieldDetail) ||
         (data && (data.message || data.error)) ||
         (status === 401 ? 'Please sign in to continue' : 'Something went wrong');
 

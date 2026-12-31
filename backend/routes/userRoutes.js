@@ -4,7 +4,7 @@ import * as users from '../controllers/userController.js';
 import * as follows from '../controllers/followController.js';
 import { protect, optionalAuth } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
-import { uploadAvatar, uploadBanner } from '../middleware/upload.js';
+import { uploadAvatar, uploadBanner, validateUploadedMedia } from '../middleware/upload.js';
 
 const router = Router();
 
@@ -22,8 +22,8 @@ router.get('/creators', optionalAuth, users.getCreators);
 
 // --- The signed-in user's own profile ------------------------------------
 router.put('/me', protect, profileRules, validate, users.updateProfile);
-router.put('/me/avatar', protect, uploadAvatar, users.updateAvatar);
-router.put('/me/banner', protect, uploadBanner, users.updateBanner);
+router.put('/me/avatar', protect, uploadAvatar, validateUploadedMedia('avatars'), users.updateAvatar);
+router.put('/me/banner', protect, uploadBanner, validateUploadedMedia('banners'), users.updateBanner);
 router.get('/me/bookmarks', protect, users.getMySavedPosts);
 router.delete('/me', protect, users.deleteMyAccount);
 

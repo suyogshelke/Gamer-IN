@@ -13,12 +13,16 @@ import connectDB from './config/db.js';
 import routes from './routes/index.js';
 import notFound from './middleware/notFound.js';
 import errorHandler from './middleware/errorHandler.js';
+import sanitizeRequest from './middleware/sanitize.js';
+import ApiError from './utils/ApiError.js';
 
 const app = express();
 
-// Render, Fly, Heroku and friends terminate TLS upstream. Without this the
-// rate limiter would key on the proxy's IP instead of the real client's.
-app.set('trust proxy', 1);
+// Only trust X-Forwarded-For behind a real reverse proxy (prevents IP spoofing
+// against rate limiters when running directly).
+if (env.isProd || process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
 
 // --- Security & platform middleware ---------------------------------------
 app.use(
@@ -26,7 +30,22 @@ app.use(
     // Uploaded images/videos are served from this origin and displayed on the
     // Vite dev origin, so the default same-origin resource policy has to go.
     crossOriginResourcePolicy: { policy: 'cross-origin' },
-    contentSecurityPolicy: false,
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+        imgSrc: ["'self'", 'https:', 'data:', 'blob:'],
+        mediaSrc: ["'self'", 'https:', 'data:', 'blob:'],
+        connectSrc: ["'self'", 'https:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+      },
+    },
   })
 );
 
@@ -36,13 +55,19 @@ app.use((req, res, next) => {
       // Allow same-origin/non-browser requests (curl, Postman, health checks).
       if (!origin) return callback(null, true);
       if (env.clientOrigins.includes(origin)) return callback(null, true);
-      // When this server serves the SPA itself, the app's own module scripts
-      // send its public origin as an Origin header. That request is same-origin
-      // in spirit (Origin host == our Host header), so it must never be blocked
-      // - otherwise the app 500s on its own assets in single-service deploys.
-      const originHost = origin.replace(/^https?:\/\//, '');
-      if (originHost === String(req.headers.host || '')) return callback(null, true);
-      callback(new Error(`Origin ${origin} is not allowed by CORS`));
+      // When this server serves the SPA itself, same-host Origin headers are allowed.
+      try {
+        const parsed = new URL(origin);
+        if (
+          (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+          parsed.host === String(req.headers.host || '')
+        ) {
+          return callback(null, true);
+        }
+      } catch {
+        // Malformed Origin header falls through to rejection below.
+      }
+      callback(ApiError.forbidden(`Origin ${origin} is not allowed by CORS`));
     },
     credentials: true,
   })(req, res, next);
@@ -51,6 +76,7 @@ app.use((req, res, next) => {
 app.use(compression());
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+app.use(sanitizeRequest);
 if (!env.isProd) app.use(morgan('dev'));
 
 // --- Gentle global rate limit -----------------------------------------------
@@ -75,6 +101,9 @@ app.use(
   express.static(path.join(env.rootDir, 'uploads'), {
     maxAge: env.isProd ? '30d' : 0,
     fallthrough: true,
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+    },
   })
 );
 

@@ -13,13 +13,15 @@ import {
   Bookmark,
   Notification,
   Report,
+  Squad,
 } from '../models/index.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { removeUpload } from '../utils/files.js';
+import { sanitizeExternalUrl } from '../utils/text.js';
 import { fileToUrl } from '../middleware/upload.js';
-import { PLATFORMS, GENRES } from '../utils/constants.js';
+import { PLATFORMS, GENRES, POST_KINDS } from '../utils/constants.js';
 import {
   POST_POPULATE,
   decoratePosts,
@@ -100,7 +102,7 @@ export const getUserPosts = asyncHandler(async (req, res) => {
     ...visibilityFilter(viewerId, { isSelf, isFollowing }),
   };
   if (isSelf) delete filter.isHidden; // authors see their own moderated posts
-  if (req.query.kind) filter.kind = req.query.kind;
+  if (req.query.kind && POST_KINDS.includes(req.query.kind)) filter.kind = req.query.kind;
 
   const [posts, total] = await Promise.all([
     Post.find(filter)
@@ -142,7 +144,13 @@ export const updateProfile = asyncHandler(async (req, res) => {
   }
   if (links && typeof links === 'object') {
     for (const key of ['youtube', 'twitch', 'discord', 'steam', 'x', 'instagram']) {
-      if (links[key] !== undefined) user.links[key] = String(links[key]).trim();
+      if (links[key] !== undefined) {
+        const clean = sanitizeExternalUrl(links[key], { maxLen: 200 });
+        if (clean === null) {
+          throw ApiError.badRequest(`Invalid URL for ${key} link`);
+        }
+        user.links[key] = clean;
+      }
     }
   }
 
@@ -307,11 +315,16 @@ export const deleteMyAccount = asyncHandler(async (req, res) => {
     throw ApiError.forbidden('Admin accounts cannot be deleted here');
   }
 
-  const myPostIds = (await Post.find({ author: req.userId }).select('_id media').lean()) || [];
+  const myPostIds = (await Post.find({ author: req.userId }).select('_id media game community').lean()) || [];
   const myCommentIds = (await Comment.find({ author: req.userId }).select('_id').lean()) || [];
+  const [followingRows, followerRows, myMemberships] = await Promise.all([
+    Follow.find({ follower: req.userId }).select('following').lean(),
+    Follow.find({ following: req.userId }).select('follower').lean(),
+    CommunityMember.find({ user: req.userId }).select('community').lean(),
+  ]);
 
   await Promise.all([
-    // Content: posts, comments, relationships, engagement.
+    // Content: posts, comments, relationships, engagement, squads.
     Post.deleteMany({ author: req.userId }),
     Comment.deleteMany({ author: req.userId }),
     Comment.deleteMany({ parent: { $in: myCommentIds.map((c) => c._id) } }), // replies to my comments
@@ -325,7 +338,24 @@ export const deleteMyAccount = asyncHandler(async (req, res) => {
     Bookmark.deleteMany({ user: req.userId }),
     Bookmark.deleteMany({ post: { $in: myPostIds.map((p) => p._id) } }),
     Follow.deleteMany({ $or: [{ follower: req.userId }, { following: req.userId }] }),
+    User.updateMany(
+      { _id: { $in: followingRows.map((r) => r.following) } },
+      { $inc: { 'counts.followers': -1 } }
+    ),
+    User.updateMany(
+      { _id: { $in: followerRows.map((r) => r.follower) } },
+      { $inc: { 'counts.following': -1 } }
+    ),
     CommunityMember.deleteMany({ user: req.userId }),
+    Community.updateMany(
+      { _id: { $in: myMemberships.map((m) => m.community) } },
+      { $inc: { 'counts.members': -1 } }
+    ),
+    Squad.deleteMany({ creator: req.userId }),
+    Squad.updateMany(
+      { $or: [{ currentPlayers: req.userId }, { invitedUsers: req.userId }] },
+      { $pull: { currentPlayers: req.userId, invitedUsers: req.userId } }
+    ),
     UserAchievement.deleteMany({ user: req.userId }),
     Notification.deleteMany({ $or: [{ recipient: req.userId }, { actor: req.userId }] }),
     Report.deleteMany({ reporter: req.userId }),
@@ -386,7 +416,9 @@ export const getSuggestedUsers = asyncHandler(async (req, res) => {
     exclude.push(new mongoose.Types.ObjectId(viewerId), ...following.map((f) => f.following));
   }
 
-  const base = exclude.length ? { _id: { $nin: exclude } } : {};
+  const base = exclude.length
+    ? { _id: { $nin: exclude }, isSuspended: { $ne: true } }
+    : { isSuspended: { $ne: true } };
 
   let users = [];
   if (me && (me.platforms?.length || me.favoriteGames?.length || me.genres?.length)) {
@@ -424,9 +456,11 @@ export const getSuggestedUsers = asyncHandler(async (req, res) => {
  */
 export const getCreators = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 24 });
-  const filter = {};
+  const filter = { isSuspended: { $ne: true } };
   if (req.query.creatorsOnly === 'true') filter.isCreator = true;
-  if (req.query.platform) filter.platforms = req.query.platform;
+  if (req.query.platform && PLATFORMS.includes(req.query.platform)) {
+    filter.platforms = req.query.platform;
+  }
 
   const [users, total] = await Promise.all([
     User.find(filter).sort({ reputation: -1, 'counts.followers': -1 }).skip(skip).limit(limit).lean(),
@@ -521,7 +555,7 @@ export const getUserActivity = asyncHandler(async (req, res) => {
   const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 25));
 
   const [posts, comments, unlocks, follows, joins] = await Promise.all([
-    Post.find({ author: user._id, visibility: 'public' })
+    Post.find({ author: user._id, visibility: 'public', isHidden: { $ne: true } })
       .sort({ createdAt: -1 })
       .limit(limit)
       .select('content kind createdAt game')

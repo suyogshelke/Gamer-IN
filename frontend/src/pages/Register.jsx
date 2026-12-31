@@ -36,7 +36,10 @@ export default function Register() {
     e.preventDefault();
     setError('');
     if (form.username.length < 3) return setError('Username must be at least 3 characters');
-    if (form.password.length < 6) return setError('Password must be at least 6 characters');
+    if (form.password.length < 8) return setError('Password must be at least 8 characters');
+    if (!/[a-zA-Z]/.test(form.password) || !/[0-9]/.test(form.password)) {
+      return setError('Password must contain at least one letter and one number');
+    }
     if (usernameState === 'taken') return setError('That username is taken');
     setBusy(true);
     try {

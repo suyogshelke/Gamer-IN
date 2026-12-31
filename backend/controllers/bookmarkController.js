@@ -3,12 +3,13 @@ import { Post, Bookmark } from '../models/index.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
-import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
+import { POST_POPULATE, decoratePosts, assertCanViewPost } from '../services/feedService.js';
 
 /** POST /api/posts/:id/bookmark - save a post to your list. Idempotent. */
 export const bookmarkPost = asyncHandler(async (req, res) => {
-  const post = await Post.findById(req.params.id).select('_id');
-  if (!post) throw ApiError.notFound('Post not found');
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
+  const post = await Post.findById(req.params.id).select('_id author visibility isHidden');
+  await assertCanViewPost(post, req.userId, req.user?.role);
 
   try {
     await Bookmark.create({ user: req.userId, post: post._id });
@@ -23,6 +24,7 @@ export const bookmarkPost = asyncHandler(async (req, res) => {
 
 /** DELETE /api/posts/:id/bookmark - remove from your list. Idempotent. */
 export const unbookmarkPost = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
   const removed = await Bookmark.findOneAndDelete({
     user: req.userId,
     post: req.params.id,

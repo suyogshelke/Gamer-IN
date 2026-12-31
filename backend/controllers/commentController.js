@@ -5,7 +5,7 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { REPUTATION } from '../utils/constants.js';
 import { extractMentions } from '../utils/text.js';
-import { COMMENT_POPULATE, decorateComments } from '../services/feedService.js';
+import { COMMENT_POPULATE, decorateComments, assertCanViewPost } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
 
@@ -17,6 +17,9 @@ import { notify, unnotify } from '../services/notificationService.js';
 export const getComments = asyncHandler(async (req, res) => {
   const { postId } = req.params;
   if (!mongoose.isValidObjectId(postId)) throw ApiError.badRequest('Invalid post id');
+
+  const post = await Post.findById(postId).select('author visibility isHidden').lean();
+  await assertCanViewPost(post, req.userId, req.user?.role);
 
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 20 });
   const filter = { post: postId, parent: null };
@@ -63,10 +66,11 @@ export const createComment = asyncHandler(async (req, res) => {
   const { postId } = req.params;
   const { content, parent } = req.body;
 
+  if (!mongoose.isValidObjectId(postId)) throw ApiError.badRequest('Invalid post id');
   if (!content || !content.trim()) throw ApiError.badRequest('Write something first');
 
-  const post = await Post.findById(postId).select('author counts');
-  if (!post) throw ApiError.notFound('Post not found');
+  const post = await Post.findById(postId).select('author counts visibility isHidden');
+  await assertCanViewPost(post, req.userId, req.user?.role);
 
   let parentComment = null;
   if (parent) {
@@ -147,6 +151,7 @@ export const createComment = asyncHandler(async (req, res) => {
 
 /** PUT /api/comments/:id */
 export const updateComment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid comment id');
   const { content } = req.body;
   if (!content || !content.trim()) throw ApiError.badRequest('Comment cannot be empty');
 
@@ -170,6 +175,7 @@ export const updateComment = asyncHandler(async (req, res) => {
  * Deleting a parent removes its replies too, and every counter comes back down.
  */
 export const deleteComment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid comment id');
   const comment = await Comment.findById(req.params.id);
   if (!comment) throw ApiError.notFound('Comment not found');
 
@@ -202,8 +208,12 @@ export const deleteComment = asyncHandler(async (req, res) => {
 
 /** POST /api/comments/:id/like */
 export const likeComment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid comment id');
   const comment = await Comment.findById(req.params.id).select('author post counts');
   if (!comment) throw ApiError.notFound('Comment not found');
+
+  const parentPost = await Post.findById(comment.post).select('author visibility isHidden').lean();
+  await assertCanViewPost(parentPost, req.userId, req.user?.role);
 
   try {
     await Like.create({ user: req.userId, targetType: 'Comment', target: comment._id });
@@ -237,6 +247,7 @@ export const likeComment = asyncHandler(async (req, res) => {
 
 /** DELETE /api/comments/:id/like */
 export const unlikeComment = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid comment id');
   const comment = await Comment.findById(req.params.id).select('author post counts');
   if (!comment) throw ApiError.notFound('Comment not found');
 

@@ -119,6 +119,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   });
 
   user.password = newPassword;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
 
   // Issue a fresh token so the client keeps a valid session after the change.
@@ -175,6 +176,7 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   const otp = crypto.randomInt(100000, 1000000).toString();
   user.resetPasswordOtp = crypto.createHash('sha256').update(otp).digest('hex');
   user.resetPasswordOtpExpire = Date.now() + 10 * 60 * 1000;
+  user.resetPasswordOtpAttempts = 0;
   await user.save({ validateBeforeSave: false });
 
   const sent = await sendPasswordResetOtp(user, otp);
@@ -186,22 +188,44 @@ export const forgotPassword = asyncHandler(async (req, res) => {
 /** POST /api/auth/reset-password */
 export const resetPassword = asyncHandler(async (req, res) => {
   const { identifier, otp, newPassword } = req.body;
-  const hashed = crypto.createHash('sha256').update(String(otp)).digest('hex');
+  const key = String(identifier || '').trim();
+  const candidateHash = crypto.createHash('sha256').update(String(otp).trim()).digest('hex');
 
   const user = await User.findOne({
     $or: [
-      { email: String(identifier).toLowerCase() },
-      { username: new RegExp(`^${escapeRegex(identifier)}$`, 'i') },
+      { email: key.toLowerCase() },
+      { username: new RegExp(`^${escapeRegex(key)}$`, 'i') },
     ],
-    resetPasswordOtp: hashed,
+    resetPasswordOtp: { $exists: true, $ne: null },
     resetPasswordOtpExpire: { $gt: Date.now() },
   });
 
-  if (!user) throw ApiError.badRequest('Invalid or expired code');
+  if (!user || !user.resetPasswordOtp) {
+    throw ApiError.badRequest('Invalid or expired code');
+  }
+
+  const expectedBuf = Buffer.from(user.resetPasswordOtp, 'hex');
+  const candidateBuf = Buffer.from(candidateHash, 'hex');
+  const matches =
+    expectedBuf.length === candidateBuf.length && crypto.timingSafeEqual(expectedBuf, candidateBuf);
+
+  if (!matches) {
+    user.resetPasswordOtpAttempts = (user.resetPasswordOtpAttempts || 0) + 1;
+    // Invalidate the 6-digit OTP after 5 wrong guesses to stop distributed brute force.
+    if (user.resetPasswordOtpAttempts >= 5) {
+      user.resetPasswordOtp = undefined;
+      user.resetPasswordOtpExpire = undefined;
+      user.resetPasswordOtpAttempts = 0;
+    }
+    await user.save({ validateBeforeSave: false });
+    throw ApiError.badRequest('Invalid or expired code');
+  }
 
   user.password = newPassword;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
   user.resetPasswordOtp = undefined;
   user.resetPasswordOtpExpire = undefined;
+  user.resetPasswordOtpAttempts = 0;
   await user.save();
 
   res.json({

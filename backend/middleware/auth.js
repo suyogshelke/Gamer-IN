@@ -23,6 +23,10 @@ export const protect = asyncHandler(async (req, res, next) => {
   const user = await User.findById(payload.sub);
   if (!user) throw ApiError.unauthorized('This account no longer exists');
 
+  if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+    throw ApiError.unauthorized('Your session is no longer valid - please sign in again');
+  }
+
   // Suspended accounts are locked out of every authenticated action.
   if (user.isSuspended) {
     throw ApiError.forbidden(
@@ -46,7 +50,7 @@ export const optionalAuth = asyncHandler(async (req, res, next) => {
   try {
     const payload = verifyToken(token);
     const user = await User.findById(payload.sub);
-    if (user && !user.isSuspended) {
+    if (user && !user.isSuspended && (payload.tv ?? 0) === (user.tokenVersion ?? 0)) {
       req.user = user;
       req.userId = String(user._id);
     }

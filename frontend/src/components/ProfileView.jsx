@@ -30,6 +30,16 @@ function Stat({ n, label }) {
   );
 }
 
+function safeExternalHref(raw) {
+  const val = String(raw || '').trim();
+  if (!val) return null;
+  const compact = val.replace(/[\u0000-\u0020]+/g, '');
+  if (/^(javascript|data|vbscript|file):/i.test(compact)) return null;
+  if (/^https?:\/\//i.test(val)) return val;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(compact)) return null;
+  return `https://${val}`;
+}
+
 export default function ProfileView({ username, onEdit }) {
   const { user: me } = useAuth();
   const [tab, setTab] = useState('posts');
@@ -79,15 +89,20 @@ export default function ProfileView({ username, onEdit }) {
             <div className="row gap-16 wrap mt-12 text-sm dim">
               {user.location && <span>📍 {user.location}</span>}
               <span>📅 Joined {monthYear(user.createdAt)}</span>
-              {Object.entries(user.links || {}).filter(([, v]) => v).map(([k, v]) => (
-                LINK_META[k] ? <a key={k} href={/^https?:/.test(v) ? v : `https://${v}`} target="_blank" rel="noreferrer" className="tag">{LINK_META[k].icon} {LINK_META[k].label}</a> : null
-              ))}
+              {Object.entries(user.links || {}).filter(([, v]) => v).map(([k, v]) => {
+                const href = LINK_META[k] ? safeExternalHref(v) : null;
+                return href ? (
+                  <a key={k} href={href} target="_blank" rel="noopener noreferrer" className="tag">
+                    {LINK_META[k].icon} {LINK_META[k].label}
+                  </a>
+                ) : null;
+              })}
             </div>
 
             <div className="row gap-20 mt-16">
               <Stat n={user.counts?.posts || 0} label="Posts" />
-              <Link to={`#`} className="profile-stat" style={{ textDecoration: 'none' }}><b>{compactNumber(user.counts?.followers || 0)}</b><span>Followers</span></Link>
-              <Link to={`#`} className="profile-stat" style={{ textDecoration: 'none' }}><b>{compactNumber(user.counts?.following || 0)}</b><span>Following</span></Link>
+              <Stat n={user.counts?.followers || 0} label="Followers" />
+              <Stat n={user.counts?.following || 0} label="Following" />
               <Stat n={user.counts?.achievements || 0} label="Achievements" />
             </div>
 

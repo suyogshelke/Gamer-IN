@@ -15,4 +15,43 @@ export function escapeRegex(str = '') {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export default { extractTags, extractMentions, escapeRegex };
+/**
+ * Validate external URLs or handles (links, covers). Rejects dangerous
+ * schemes like javascript:, data:, or vbscript:. When `requireHttp` is true,
+ * only explicit http(s) URLs (or empty string) are accepted.
+ */
+export function sanitizeExternalUrl(raw, { requireHttp = false, maxLen = 300 } = {}) {
+  const val = String(raw || '').trim().slice(0, maxLen);
+  if (!val) return '';
+
+  // Reject control characters or scheme-injection attempts
+  const normalized = val.replace(/[\u0000-\u0020]+/g, '');
+  if (/^(javascript|data|vbscript|file):/i.test(normalized)) {
+    return null;
+  }
+
+  if (requireHttp) {
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      return parsed.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  // Profile links may be either a full http(s) URL or a plain username/handle
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(normalized)) {
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+      return parsed.toString();
+    } catch {
+      return null;
+    }
+  }
+
+  return val;
+}
+
+export default { extractTags, extractMentions, escapeRegex, sanitizeExternalUrl };

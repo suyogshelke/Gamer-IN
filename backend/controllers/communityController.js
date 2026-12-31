@@ -4,7 +4,7 @@ import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { escapeRegex } from '../utils/text.js';
-import { COMMUNITY_TYPES, PLATFORMS, GENRES, REPUTATION } from '../utils/constants.js';
+import { COMMUNITY_TYPES, PLATFORMS, GENRES, POST_KINDS, REPUTATION } from '../utils/constants.js';
 import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 
@@ -118,7 +118,7 @@ export const getCommunityPosts = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
 
   const filter = { community: community._id, isHidden: { $ne: true } };
-  if (req.query.kind) filter.kind = req.query.kind;
+  if (req.query.kind && POST_KINDS.includes(req.query.kind)) filter.kind = req.query.kind;
   const sortSpec =
     req.query.sort === 'top'
       ? { 'counts.likes': -1, createdAt: -1 }
@@ -240,7 +240,9 @@ export const createCommunity = asyncHandler(async (req, res) => {
     type,
     description: description?.trim() || '',
     emoji: emoji || (type === 'game' ? '🎮' : type === 'platform' ? '🖥️' : '⚔️'),
-    rules: Array.isArray(rules) ? rules.slice(0, 10) : [],
+    rules: Array.isArray(rules)
+      ? rules.map((r) => String(r || '').trim().slice(0, 200)).filter(Boolean).slice(0, 10)
+      : [],
     createdBy: req.userId,
     isOfficial: false,
   };
