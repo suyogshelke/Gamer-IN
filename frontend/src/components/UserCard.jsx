@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import Avatar from './Avatar.jsx';
 import FollowButton from './FollowButton.jsx';
+import GamingIdentityBadges from './GamingIdentityBadges.jsx';
 import { compactNumber } from '../utils/format.js';
 
 /** Compact gamer card used in suggestions, creators grid and search results. */
@@ -29,6 +30,8 @@ export default function UserCard({ user, onFollowChange }) {
         <span><b style={{ color: 'var(--text)' }}>{compactNumber(user.counts?.followers || 0)}</b> followers</span>
         <span><b style={{ color: 'var(--text)' }}>Lv {user.level ?? 1}</b></span>
       </div>
+
+      <GamingIdentityBadges user={user} compact />
 
       <div className="mt-12">
         <FollowButton user={user} onChange={onFollowChange} />

@@ -5,6 +5,7 @@ import Avatar from '../components/Avatar.jsx';
 import Icon, { PlatformIcon } from '../components/Icon.jsx';
 import PasswordField from '../components/PasswordField.jsx';
 import AccountVerifyPanel from '../components/AccountVerifyPanel.jsx';
+import GamingAccountsPanel from '../components/GamingAccountsPanel.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -261,6 +262,13 @@ export default function Settings() {
               />
             ))}
           </div>
+        </Section>
+
+        <Section
+          title="Verified Gaming Accounts & Ranks"
+          desc="Verify Steam, Discord, and Twitch ownership, show LIVE Twitch status, and display competitive ranks."
+        >
+          <GamingAccountsPanel />
         </Section>
 
         <Section title="Links">

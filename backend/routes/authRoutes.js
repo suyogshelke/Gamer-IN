@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body } from 'express-validator';
 import rateLimit from 'express-rate-limit';
 import * as auth from '../controllers/authController.js';
+import * as gamingAccounts from '../controllers/gamingAccountController.js';
 import { protect } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
 import { validatePasswordStrength } from '../utils/passwordPolicy.js';
@@ -99,6 +100,7 @@ router.post('/reset-password', authLimiter, resetRules, validate, auth.resetPass
 router.get('/google', auth.googleRedirect);
 router.get('/google/url', auth.getGoogleUrl);
 router.get('/google/callback', auth.googleCallback);
+router.get('/steam/callback', gamingAccounts.steamOpenIdCallback);
 router.post(
   '/google/exchange',
   authLimiter,

@@ -54,6 +54,13 @@ export const usersApi = {
   unfollow: (userId) => api.delete(`/users/${userId}/follow`),
 
   safety: () => api.get('/users/me/safety'),
+  gamingAccounts: () => api.get('/users/me/gaming-accounts'),
+  steamOpenIdUrl: (origin) => api.get('/users/me/gaming-accounts/steam/openid-url', { params: { origin } }),
+  linkGamingAccount: (provider, handle) => api.post(`/users/me/gaming-accounts/${provider}/link`, { handle }),
+  verifyGamingAccount: (provider, code) => api.post(`/users/me/gaming-accounts/${provider}/verify`, { code }),
+  unlinkGamingAccount: (provider) => api.delete(`/users/me/gaming-accounts/${provider}`),
+  updateTwitchLive: (payload) => api.post('/users/me/gaming-accounts/twitch/live', payload),
+  updateGamingRanks: (ranks) => api.put('/users/me/gaming-accounts/ranks', { ranks }),
   block: (userId) => api.post(`/users/${userId}/block`),
   unblock: (userId) => api.delete(`/users/${userId}/block`),
   mute: (userId) => api.post(`/users/${userId}/mute`),

@@ -100,6 +100,95 @@ export function usePaginated(fetchPage, deps = []) {
   };
 }
 
+/**
+ * Cursor-paginated infinite scroll loader. `fetchCursor(cursor)` returns
+ * `{ items, nextCursor, hasMore, ... }`. Appends new unique entries without skips
+ * or duplicates when fresh posts arrive mid-scroll.
+ */
+export function useCursorFeed(fetchCursor, deps = []) {
+  const [items, setItems] = useState([]);
+  const [cursor, setCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState(null);
+  const [meta, setMeta] = useState({});
+  const mounted = useRef(true);
+  const loadingMoreRef = useRef(false);
+  const cursorRef = useRef(null);
+  const fetchRef = useRef(fetchCursor);
+  fetchRef.current = fetchCursor;
+
+  const load = useCallback(async (nextCursor = null) => {
+    const initial = !nextCursor;
+    if (initial) {
+      setLoading(true);
+    } else {
+      if (loadingMoreRef.current) return;
+      loadingMoreRef.current = true;
+      setLoadingMore(true);
+    }
+    setError(null);
+    try {
+      const data = await fetchRef.current(nextCursor);
+      if (!mounted.current) return;
+      const incoming = data.items || [];
+      setItems((prev) => {
+        if (initial) return incoming;
+        const seen = new Set(prev.map((x) => String(x._id)));
+        const unique = incoming.filter((x) => !seen.has(String(x._id)));
+        return [...prev, ...unique];
+      });
+      const nc = data.nextCursor || null;
+      cursorRef.current = nc;
+      setCursor(nc);
+      setHasMore(Boolean(data.hasMore && nc));
+      const { items: _items, ...rest } = data || {};
+      setMeta(rest);
+    } catch (err) {
+      if (mounted.current) setError(err);
+    } finally {
+      loadingMoreRef.current = false;
+      if (mounted.current) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    mounted.current = true;
+    cursorRef.current = null;
+    setItems([]);
+    setCursor(null);
+    setHasMore(false);
+    load(null);
+    return () => {
+      mounted.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+
+  const loadMore = useCallback(() => {
+    if (!loadingMoreRef.current && hasMore && cursorRef.current) {
+      load(cursorRef.current);
+    }
+  }, [hasMore, load]);
+
+  return {
+    items,
+    setItems,
+    cursor,
+    hasMore,
+    loading,
+    loadingMore,
+    error,
+    meta,
+    loadMore,
+    reload: () => load(null),
+  };
+}
+
 /** Debounce any fast-changing value (used by the search box). */
 export function useDebounce(value, delay = 300) {
   const [debounced, setDebounced] = useState(value);

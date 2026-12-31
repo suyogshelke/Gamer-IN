@@ -15,7 +15,7 @@ import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { removeUploads } from '../utils/files.js';
-import { fileToUrl } from '../middleware/upload.js';
+import { processUploadedPostMedia } from '../services/mediaService.js';
 import { extractTags, extractMentions } from '../utils/text.js';
 import { PLATFORMS, VISIBILITY, POST_KINDS, REPUTATION } from '../utils/constants.js';
 import {
@@ -25,33 +25,20 @@ import {
   getMemberCommunityIds,
   publicPostFilter,
   assertCanViewPost,
+  decodeFeedCursor,
+  encodeFeedCursor,
+  rankAndPaginateFeed,
 } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
 import { getSafetySets } from '../services/safetyService.js';
 
-/** Turn uploaded files into the media sub-documents we store on the post. */
-function buildMedia(files = []) {
-  return files.map((file) => ({
-    url: fileToUrl(file, 'posts'),
-    type: file.mimetype.startsWith('video/') ? 'video' : 'image',
-    thumbnail: '',
-    duration: 0,
-  }));
-}
-
-/**
- * POST /api/posts   (multipart/form-data, field name: media)
- * One endpoint creates all three post kinds - a normal update, a gameplay clip
- * (a video post, i.e. a reel), or an achievement brag.
- */
 export const createPost = asyncHandler(async (req, res) => {
   const { content = '', gameId, platform, communityId, visibility, kind } = req.body;
-  const media = buildMedia(req.files);
+  const media = await processUploadedPostMedia(req.files);
 
-  // Roll back the uploaded files if validation fails below, so we never leave
-  // orphaned media on disk.
-  const cleanup = async () => removeUploads(media.map((m) => m.url));
+  // Roll back the uploaded media + generated thumbnails if validation fails below.
+  const cleanup = async () => removeUploads(media.flatMap((m) => [m.url, m.thumbnail]));
 
   try {
     if (!content.trim() && !media.length) {
@@ -140,69 +127,109 @@ export const createPost = asyncHandler(async (req, res) => {
 
 /**
  * GET /api/posts/feed
- * The home feed: people you follow, your own posts, and the communities you
- * joined. Brand new accounts follow nobody, so we top the feed up with popular
- * public posts instead of showing an empty page.
+ * Personalized Home feed blending followed gamers, favorite games, joined
+ * communities, and recent clips using anchored cursor pagination so infinite
+ * scrolling never skips or duplicates posts.
  */
 export const getFeed = asyncHandler(async (req, res) => {
-  const { page, limit, skip } = getPagination(req.query);
+  const limit = Math.min(30, Math.max(1, parseInt(req.query.limit, 10) || 10));
+  const mode = req.query.mode === 'latest' ? 'latest' : 'for_you';
+  const cursor = decodeFeedCursor(req.query.cursor);
   const viewerId = req.userId;
 
-  const [followingIds, communityIds, safety] = await Promise.all([
+  const [followingIds, communityIds, viewerDoc, safety] = await Promise.all([
     getFollowingIds(viewerId),
     getMemberCommunityIds(viewerId),
+    User.findById(viewerId).select('favoriteGames platforms').lean(),
     getSafetySets(viewerId),
   ]);
 
   const hiddenSet = safety.hiddenAuthorIds;
+  const hiddenExcl = safety.hiddenAuthorObjectIds.length
+    ? { author: { $nin: safety.hiddenAuthorObjectIds } }
+    : {};
   const authorIds = [
     ...followingIds.filter((id) => !hiddenSet.has(String(id))),
     new mongoose.Types.ObjectId(viewerId),
   ];
+  const favGameIds = (viewerDoc?.favoriteGames || []).filter(Boolean);
+  const anchorDate = new Date(cursor ? cursor.anchorTs : Date.now());
 
-  const filter = {
+  const networkFilter = {
     isHidden: { $ne: true },
-    ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
+    createdAt: { $lte: anchorDate },
+    ...hiddenExcl,
     $or: [
       { author: { $in: authorIds }, visibility: { $in: ['public', 'followers'] } },
       { author: viewerId },
-      { community: { $in: communityIds } },
+      ...(communityIds.length ? [{ community: { $in: communityIds } }] : []),
     ],
   };
 
-  const [posts, total] = await Promise.all([
-    Post.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).populate(POST_POPULATE).lean(),
-    Post.countDocuments(filter),
+  const recentCutoff = new Date(anchorDate.getTime() - 14 * 24 * 60 * 60 * 1000);
+  const discoveryOr = [{ kind: 'clip' }, { 'counts.likes': { $gte: 1 } }];
+  if (favGameIds.length) discoveryOr.unshift({ game: { $in: favGameIds } });
+
+  const discoveryFilter = {
+    visibility: 'public',
+    isHidden: { $ne: true },
+    createdAt: { $lte: anchorDate, $gte: recentCutoff },
+    ...hiddenExcl,
+    $or: discoveryOr,
+  };
+
+  const [networkPosts, discoveryPosts] = await Promise.all([
+    Post.find(networkFilter).sort({ createdAt: -1 }).limit(150).populate(POST_POPULATE).lean(),
+    mode === 'for_you'
+      ? Post.find(discoveryFilter).sort({ createdAt: -1 }).limit(150).populate(POST_POPULATE).lean()
+      : Promise.resolve([]),
   ]);
 
-  let items = posts;
+  let candidates = [...networkPosts, ...discoveryPosts];
   let isBackfilled = false;
-
-  // Empty-feed fallback for new users.
-  if (!posts.length && page === 1 && followingIds.length === 0) {
-    const fallbackFilter = {
-      visibility: 'public',
-      isHidden: { $ne: true },
-      ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
-    };
-    items = await Post.find(fallbackFilter)
-      .sort({ 'counts.likes': -1, createdAt: -1 })
-      .limit(limit)
-      .populate(POST_POPULATE)
-      .lean();
+  if (networkPosts.length === 0 && followingIds.length === 0) {
     isBackfilled = true;
   }
+
+  // Ensure new users or deep scrollers have public fallback posts if sparse.
+  if (candidates.length < limit + 10) {
+    const publicFallback = await Post.find({
+      visibility: 'public',
+      isHidden: { $ne: true },
+      createdAt: { $lte: anchorDate },
+      ...hiddenExcl,
+    })
+      .sort({ createdAt: -1 })
+      .limit(80)
+      .populate(POST_POPULATE)
+      .lean();
+    candidates = [...candidates, ...publicFallback];
+  }
+
+  const { items, nextCursor, hasMore } = rankAndPaginateFeed(candidates, {
+    limit,
+    cursor,
+    scoringContext: {
+      viewerId,
+      followingSet: new Set(followingIds.map(String)),
+      favGameSet: new Set(favGameIds.map(String)),
+      communitySet: new Set(communityIds.map(String)),
+      platformSet: new Set(viewerDoc?.platforms || []),
+      mode,
+    },
+  });
+
+  const decorated = await decoratePosts(items, viewerId);
 
   res.json({
     success: true,
     data: {
-      ...buildPage({
-        items: await decoratePosts(items, viewerId),
-        total: isBackfilled ? items.length : total,
-        page,
-        limit,
-      }),
+      items: decorated,
+      nextCursor,
+      hasMore,
+      mode,
       isBackfilled,
+      pagination: { page: 1, limit, total: decorated.length, pages: hasMore ? 2 : 1, hasMore },
     },
   });
 });
@@ -210,11 +237,13 @@ export const getFeed = asyncHandler(async (req, res) => {
 /**
  * GET /api/posts
  * Public browse/explore listing. Supports ?kind=clip for the reels view,
- * plus ?game, ?platform, ?tag and ?sort=trending|new|top.
+ * plus ?game, ?platform, ?tag, ?sort=trending|new|top and cursor pagination.
  */
 export const listPosts = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const { kind, platform, tag, sort = 'new' } = req.query;
+  const hasCursorParam = typeof req.query.cursor === 'string' && req.query.cursor.length > 0;
+  const cursor = decodeFeedCursor(req.query.cursor);
   const safety = await getSafetySets(req.userId);
 
   const filter = {
@@ -226,6 +255,54 @@ export const listPosts = asyncHandler(async (req, res) => {
   if (platform && PLATFORMS.includes(platform)) filter.platform = platform;
   if (tag) filter.tags = String(tag).toLowerCase();
   if (req.query.game && mongoose.isValidObjectId(req.query.game)) filter.game = req.query.game;
+
+  // Use native keyset cursor on default chronological listing when cursor is used
+  if (sort === 'new' && (hasCursorParam || !req.query.page)) {
+    const anchorTs = cursor ? cursor.anchorTs : Date.now();
+    const keysetFilter = {
+      ...filter,
+      ...(cursor
+        ? {
+            $or: [
+              { createdAt: { $lt: new Date(cursor.lastCreatedAt) } },
+              {
+                createdAt: new Date(cursor.lastCreatedAt),
+                _id: { $lt: new mongoose.Types.ObjectId(cursor.lastId) },
+              },
+            ],
+          }
+        : { createdAt: { $lte: new Date(anchorTs) } }),
+    };
+
+    const rows = await Post.find(keysetFilter)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .populate(POST_POPULATE)
+      .lean();
+
+    const hasMore = rows.length > limit;
+    const slice = rows.slice(0, limit);
+    const last = slice[slice.length - 1];
+    const nextCursor =
+      hasMore && last
+        ? encodeFeedCursor({
+            anchorTs,
+            lastScore: new Date(last.createdAt).getTime(),
+            lastCreatedAt: new Date(last.createdAt).getTime(),
+            lastId: String(last._id),
+          })
+        : null;
+
+    return res.json({
+      success: true,
+      data: {
+        items: await decoratePosts(slice, req.userId),
+        nextCursor,
+        hasMore,
+        pagination: { page: 1, limit, total: slice.length, pages: hasMore ? 2 : 1, hasMore },
+      },
+    });
+  }
 
   // "Trending" = engagement from the last week, so the list actually turns over.
   let sortSpec = { createdAt: -1 };
@@ -327,7 +404,7 @@ export const deletePost = asyncHandler(async (req, res) => {
     }),
     Bookmark.deleteMany({ post: post._id }),
     Notification.deleteMany({ post: post._id }),
-    removeUploads(post.media.map((m) => m.url)),
+    removeUploads(post.media.flatMap((m) => [m.url, m.thumbnail])),
   ]);
 
   await User.findByIdAndUpdate(post.author, {

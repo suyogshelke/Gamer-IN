@@ -3,6 +3,7 @@ import { body } from 'express-validator';
 import * as users from '../controllers/userController.js';
 import * as follows from '../controllers/followController.js';
 import * as safety from '../controllers/safetyController.js';
+import * as gamingAccounts from '../controllers/gamingAccountController.js';
 import { protect, optionalAuth } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
 import { uploadAvatar, uploadBanner, validateUploadedMedia } from '../middleware/upload.js';
@@ -27,6 +28,13 @@ router.put('/me/avatar', protect, uploadAvatar, validateUploadedMedia('avatars')
 router.put('/me/banner', protect, uploadBanner, validateUploadedMedia('banners'), users.updateBanner);
 router.get('/me/bookmarks', protect, users.getMySavedPosts);
 router.get('/me/safety', protect, safety.getMySafety);
+router.get('/me/gaming-accounts', protect, gamingAccounts.getMyGamingAccounts);
+router.get('/me/gaming-accounts/steam/openid-url', protect, gamingAccounts.getSteamOpenIdUrl);
+router.put('/me/gaming-accounts/ranks', protect, gamingAccounts.updateGamingRanks);
+router.post('/me/gaming-accounts/:provider/link', protect, gamingAccounts.linkGamingAccount);
+router.post('/me/gaming-accounts/:provider/verify', protect, gamingAccounts.verifyGamingAccount);
+router.post('/me/gaming-accounts/twitch/live', protect, gamingAccounts.updateTwitchLiveStatus);
+router.delete('/me/gaming-accounts/:provider', protect, gamingAccounts.unlinkGamingAccount);
 router.delete('/me', protect, users.deleteMyAccount);
 
 // Gaming identity

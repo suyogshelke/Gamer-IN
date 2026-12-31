@@ -9,6 +9,7 @@ import env from '../config/env.js';
  */
 export function resolveUploadPath(url) {
   if (typeof url !== 'string' || !url.startsWith('/uploads/')) return null;
+  if (url.startsWith('/uploads/samples/')) return null;
   const relative = url.replace(/^\/uploads\//, '');
   if (relative.includes('..')) return null;
   const abs = path.join(env.rootDir, 'uploads', relative);

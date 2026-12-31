@@ -24,7 +24,7 @@ const MAX_CANDIDATE_SCAN = 80;
 const QUERY_TIMEOUT_MS = 1500;
 
 const USER_SEARCH_FIELDS =
-  'username displayName displayNameLower avatar gamerId isCreator reputation counts bio platforms';
+  'username displayName displayNameLower avatar gamerId isCreator reputation counts bio platforms gamingAccounts gamingRanks';
 
 // Insertion-ordered Map acting as an O(1) LRU cache.
 const prefixCache = new Map();

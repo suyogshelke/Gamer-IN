@@ -24,6 +24,7 @@ import {
 } from '../models/index.js';
 import { getSafetySets, isBlockedBetween } from '../services/safetyService.js';
 import { invalidateUserSearchCache } from '../services/userSearchService.js';
+import { levelProgress } from '../utils/level.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
@@ -708,8 +709,11 @@ function toCard(u) {
     gamerId: u.gamerId,
     isCreator: u.isCreator,
     reputation: u.reputation,
+    level: levelProgress(u.reputation || 0).level,
     bio: u.bio,
     platforms: u.platforms || [],
+    gamingAccounts: u.gamingAccounts || {},
+    gamingRanks: u.gamingRanks || [],
     counts: u.counts,
   };
 }

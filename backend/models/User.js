@@ -18,6 +18,48 @@ const linksSchema = new Schema(
   { _id: false }
 );
 
+const gamingAccountsSchema = new Schema(
+  {
+    steam: {
+      handle: { type: String, trim: true, maxlength: 60, default: '' },
+      steamId: { type: String, trim: true, maxlength: 32, default: '' },
+      profileUrl: { type: String, trim: true, maxlength: 300, default: '' },
+      verified: { type: Boolean, default: false },
+      verifiedAt: { type: Date, default: null },
+      gamesOwned: { type: Number, default: 0, min: 0 },
+      topGames: [{ type: String, trim: true, maxlength: 50 }],
+      verifyToken: { type: String, default: '', select: false },
+    },
+    discord: {
+      handle: { type: String, trim: true, maxlength: 40, default: '' },
+      verified: { type: Boolean, default: false },
+      verifiedAt: { type: Date, default: null },
+      verifyToken: { type: String, default: '', select: false },
+    },
+    twitch: {
+      handle: { type: String, trim: true, maxlength: 40, default: '' },
+      profileUrl: { type: String, trim: true, maxlength: 300, default: '' },
+      verified: { type: Boolean, default: false },
+      verifiedAt: { type: Date, default: null },
+      isLive: { type: Boolean, default: false },
+      streamTitle: { type: String, trim: true, maxlength: 140, default: '' },
+      gameName: { type: String, trim: true, maxlength: 80, default: '' },
+      viewerCount: { type: Number, default: 0, min: 0 },
+      lastCheckedAt: { type: Date, default: null },
+      verifyToken: { type: String, default: '', select: false },
+    },
+  },
+  { _id: false }
+);
+
+const gamingRankSchema = new Schema(
+  {
+    game: { type: String, trim: true, maxlength: 40, required: true },
+    rank: { type: String, trim: true, maxlength: 32, required: true },
+  },
+  { _id: false }
+);
+
 const currentlyPlayingSchema = new Schema(
   {
     game: { type: Schema.Types.ObjectId, ref: 'Game', default: null },
@@ -94,6 +136,8 @@ const userSchema = new Schema(
     favoriteGames: [{ type: Schema.Types.ObjectId, ref: 'Game' }],
     currentlyPlaying: { type: currentlyPlayingSchema, default: () => ({}) },
     links: { type: linksSchema, default: () => ({}) },
+    gamingAccounts: { type: gamingAccountsSchema, default: () => ({}) },
+    gamingRanks: { type: [gamingRankSchema], default: [] },
     /** Profile accent colour - drives the gradient on the profile header. */
     accent: { type: String, default: 'violet' },
 
@@ -199,6 +243,39 @@ userSchema.methods.comparePassword = function (candidate) {
   return bcrypt.compare(candidate, this.password);
 };
 
+function sanitizePublicGamingAccounts(raw = {}) {
+  const s = raw?.steam || {};
+  const d = raw?.discord || {};
+  const t = raw?.twitch || {};
+  return {
+    steam: {
+      handle: s.handle || '',
+      steamId: s.steamId || '',
+      profileUrl: s.profileUrl || '',
+      verified: Boolean(s.verified),
+      verifiedAt: s.verifiedAt || null,
+      gamesOwned: s.gamesOwned || 0,
+      topGames: Array.isArray(s.topGames) ? s.topGames.slice(0, 4) : [],
+    },
+    discord: {
+      handle: d.handle || '',
+      verified: Boolean(d.verified),
+      verifiedAt: d.verifiedAt || null,
+    },
+    twitch: {
+      handle: t.handle || '',
+      profileUrl: t.profileUrl || '',
+      verified: Boolean(t.verified),
+      verifiedAt: t.verifiedAt || null,
+      isLive: Boolean(t.isLive),
+      streamTitle: t.streamTitle || '',
+      gameName: t.gameName || '',
+      viewerCount: t.viewerCount || 0,
+      lastCheckedAt: t.lastCheckedAt || null,
+    },
+  };
+}
+
 /** The shape the API hands to the client. Never includes the password or private contact PII. */
 userSchema.methods.toPublicJSON = function () {
   const progress = levelProgress(this.reputation);
@@ -216,6 +293,8 @@ userSchema.methods.toPublicJSON = function () {
     favoriteGames: this.favoriteGames || [],
     currentlyPlaying: this.currentlyPlaying || null,
     links: this.links || {},
+    gamingAccounts: sanitizePublicGamingAccounts(this.gamingAccounts),
+    gamingRanks: Array.isArray(this.gamingRanks) ? this.gamingRanks : [],
     accent: this.accent,
     role: this.role,
     isCreator: this.isCreator,
@@ -279,7 +358,8 @@ export function buildUserSearchKeys(username = '', displayName = '') {
 }
 
 /** Fields to select when a user is only being embedded, not shown in full. */
-export const USER_CARD_FIELDS = 'username displayName avatar gamerId isCreator reputation';
+export const USER_CARD_FIELDS =
+  'username displayName avatar gamerId isCreator reputation gamingAccounts gamingRanks';
 
 const User = model('User', userSchema);
 export default User;

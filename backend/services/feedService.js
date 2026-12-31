@@ -151,6 +151,135 @@ export async function assertCanViewPost(post, viewerId = null, viewerRole = null
   }
 }
 
+/** Encode an opaque cursor payload for duplicate-free infinite scroll pagination. */
+export function encodeFeedCursor(payload) {
+  return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+}
+
+/** Decode & validate a feed scroll cursor (returns null when empty, throws on tamper/corruption). */
+export function decodeFeedCursor(raw) {
+  if (raw === undefined || raw === null || raw === '') return null;
+  if (typeof raw !== 'string' || raw.length > 512) {
+    throw ApiError.badRequest('Invalid feed cursor');
+  }
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64url').toString('utf8'));
+    const anchorTs = Number(parsed.anchorTs);
+    const lastScore = Number(parsed.lastScore);
+    const lastCreatedAt = Number(parsed.lastCreatedAt);
+    const lastId = String(parsed.lastId || '');
+    if (
+      !Number.isFinite(anchorTs) ||
+      !Number.isFinite(lastScore) ||
+      !Number.isFinite(lastCreatedAt) ||
+      !/^[a-f0-9]{24}$/i.test(lastId)
+    ) {
+      throw new Error('Bad cursor payload');
+    }
+    return { anchorTs, lastScore, lastCreatedAt, lastId };
+  } catch {
+    throw ApiError.badRequest('Invalid feed cursor');
+  }
+}
+
+/**
+ * Deterministic hybrid ranking score anchored at `anchorTs` so paging down
+ * never shifts scores or produces duplicates / skipped posts.
+ */
+export function scoreFeedPost(
+  post,
+  {
+    anchorTs,
+    viewerId = null,
+    followingSet = new Set(),
+    favGameSet = new Set(),
+    communitySet = new Set(),
+    platformSet = new Set(),
+    mode = 'for_you',
+  } = {}
+) {
+  const createdMs = new Date(post.createdAt).getTime();
+  if (mode === 'latest') {
+    return createdMs;
+  }
+
+  const ageHours = Math.max(0, (anchorTs - createdMs) / 36e5);
+  const freshness = 18 / Math.pow(ageHours + 2, 0.85);
+
+  const authorId = String(post.author?._id || post.author || '');
+  const gameId = post.game ? String(post.game?._id || post.game) : '';
+  const communityId = post.community ? String(post.community?._id || post.community) : '';
+
+  let affinity = 0;
+  if (viewerId && authorId === String(viewerId) && ageHours < 6) affinity += 4.0;
+  if (followingSet.has(authorId)) affinity += 6.0;
+  if (gameId && favGameSet.has(gameId)) affinity += 4.2;
+  if (communityId && communitySet.has(communityId)) affinity += 3.4;
+  if (post.platform && platformSet.has(post.platform)) affinity += 1.4;
+  if (post.kind === 'clip') affinity += 1.8;
+
+  const likes = post.counts?.likes || 0;
+  const comments = post.counts?.comments || 0;
+  const views = post.counts?.views || 0;
+  const engagement = Math.min(8, Math.log1p(likes * 1.5 + comments * 2.5 + views * 0.04) * 1.4);
+
+  return Math.round((freshness + affinity + engagement) * 10000);
+}
+
+/** Rank candidate pool deterministically and slice cursor window. */
+export function rankAndPaginateFeed(candidates, { limit = 10, cursor = null, scoringContext = {} } = {}) {
+  const anchorTs = cursor ? cursor.anchorTs : Date.now();
+  const seen = new Set();
+  const scored = [];
+
+  for (const post of candidates) {
+    if (!post?._id) continue;
+    const id = String(post._id);
+    if (seen.has(id)) continue;
+    seen.add(id);
+
+    const createdMs = new Date(post.createdAt).getTime();
+    if (createdMs > anchorTs) continue;
+
+    const score = scoreFeedPost(post, { ...scoringContext, anchorTs });
+    scored.push({ post, score, createdMs, id });
+  }
+
+  scored.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (b.createdMs !== a.createdMs) return b.createdMs - a.createdMs;
+    return b.id.localeCompare(a.id);
+  });
+
+  const filtered = cursor
+    ? scored.filter((entry) => {
+        if (entry.score !== cursor.lastScore) return entry.score < cursor.lastScore;
+        if (entry.createdMs !== cursor.lastCreatedAt) return entry.createdMs < cursor.lastCreatedAt;
+        return entry.id.localeCompare(cursor.lastId) < 0;
+      })
+    : scored;
+
+  const slice = filtered.slice(0, limit);
+  const hasMore = filtered.length > limit;
+  const last = slice[slice.length - 1];
+  const nextCursor =
+    hasMore && last
+      ? encodeFeedCursor({
+          anchorTs,
+          lastScore: last.score,
+          lastCreatedAt: last.createdMs,
+          lastId: last.id,
+        })
+      : null;
+
+  return {
+    items: slice.map((s) => s.post),
+    nextCursor,
+    hasMore,
+    anchorTs,
+  };
+}
+
 export default {
   POST_POPULATE,
   COMMENT_POPULATE,
@@ -162,4 +291,8 @@ export default {
   decorateComments,
   visibilityFilter,
   assertCanViewPost,
+  encodeFeedCursor,
+  decodeFeedCursor,
+  scoreFeedPost,
+  rankAndPaginateFeed,
 };

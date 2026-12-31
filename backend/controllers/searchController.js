@@ -136,7 +136,7 @@ export const explore = asyncHandler(async (req, res) => {
     User.find({ isSuspended: { $ne: true }, onboardingCompleted: { $ne: false }, ...blockedCreatorMatch })
       .sort({ reputation: -1, 'counts.followers': -1 })
       .limit(8)
-      .select('username displayName avatar gamerId isCreator reputation counts bio platforms')
+      .select('username displayName avatar gamerId isCreator reputation counts bio platforms gamingAccounts gamingRanks')
       .lean(),
     Community.find({})
       .sort({ 'counts.members': -1 })

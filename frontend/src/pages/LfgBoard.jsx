@@ -4,6 +4,7 @@ import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Loadable from '../components/Loadable.jsx';
 import Icon, { PlatformIcon } from '../components/Icon.jsx';
+import GamingIdentityBadges from '../components/GamingIdentityBadges.jsx';
 import SquadLobbyChat from '../components/SquadLobbyChat.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -856,6 +857,7 @@ export default function LfgBoard() {
                       @{squad.creator?.username} · {timeAgo(squad.createdAt)}
                       {squad.friendsInSquadCount > 0 && ` · ${squad.friendsInSquadCount} friend(s) in lobby`}
                     </div>
+                    <GamingIdentityBadges user={squad.creator} compact />
                   </div>
                 </div>
 

@@ -124,7 +124,7 @@ async function listRelations(req, res, { direction }) {
   }
 
   const activeUsers = await User.find(userQuery)
-    .select('username displayName avatar gamerId isCreator bio reputation counts platforms')
+    .select('username displayName avatar gamerId isCreator bio reputation counts platforms gamingAccounts gamingRanks')
     .lean();
 
   const userMap = new Map(activeUsers.map((u) => [String(u._id), u]));

@@ -9,6 +9,7 @@ import CommunityCard from './CommunityCard.jsx';
 import AchievementCard from './AchievementCard.jsx';
 import Loadable from './Loadable.jsx';
 import Icon, { PlatformIcon } from './Icon.jsx';
+import GamingIdentityBadges from './GamingIdentityBadges.jsx';
 import { useAsync, usePaginated } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -233,6 +234,8 @@ export default function ProfileView({ username, onEdit }) {
                 state={{ backTo: isSelf ? '/profile' : `/u/${user.username}` }}
               />
             </div>
+
+            <GamingIdentityBadges user={user} />
 
             <div className="card card-pad mt-16">
               <LevelBar progress={user.levelProgress} reputation={user.reputation} />
