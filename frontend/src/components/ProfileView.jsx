@@ -12,7 +12,7 @@ import Icon, { PlatformIcon } from './Icon.jsx';
 import { useAsync, usePaginated } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usersApi } from '../services/endpoints.js';
-import { compactNumber, monthYear } from '../utils/format.js';
+import { compactNumber, monthYear, mediaUrl } from '../utils/format.js';
 import { gradientFor } from '../utils/constants.js';
 
 const LINK_META = {
@@ -59,16 +59,19 @@ export default function ProfileView({ username, onEdit }) {
     <Loadable loading={loading} error={error} onRetry={reload} emptyIcon="search" emptyTitle="Gamer not found">
       {user && (
         <>
-          <div className="cover" style={{ height: 180, borderRadius: 'var(--r-lg)', background: user.banner ? undefined : gradientFor(user.username), backgroundSize: 'cover' }}>
-            {user.banner && <img src={user.banner} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+          <div
+            className="profile-banner"
+            style={{ background: user.banner ? undefined : gradientFor(user.username) }}
+          >
+            {user.banner && <img src={mediaUrl(user.banner)} alt={`${user.displayName || user.username} banner`} />}
           </div>
 
-          <div style={{ padding: '0 20px', marginTop: -44 }}>
+          <div className="profile-header">
             <div className="row" style={{ alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 }}>
-              <div style={{ border: '4px solid var(--surface)', borderRadius: '50%' }}>
-                <Avatar user={user} size={92} link={false} />
+              <div className="profile-avatar-ring">
+                <Avatar user={user} size={96} link={false} />
               </div>
-              <div style={{ paddingBottom: 6 }}>
+              <div style={{ paddingBottom: 8 }}>
                 {isSelf ? (
                   <button className="btn btn-outline btn-sm" onClick={onEdit}>Edit profile</button>
                 ) : (

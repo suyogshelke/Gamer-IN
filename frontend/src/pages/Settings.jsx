@@ -159,13 +159,13 @@ export default function Settings() {
 
         <Section title="Profile picture & banner">
           <div
-            className="cover"
+            className="profile-banner"
             style={{
-              height: 120, borderRadius: 'var(--r-lg)', marginBottom: 16,
+              height: 140, borderRadius: 'var(--r-lg)', marginBottom: 16,
               background: user.banner ? undefined : gradientFor(user.username),
             }}
           >
-            {user.banner && <img src={mediaUrl(user.banner)} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />}
+            {user.banner && <img src={mediaUrl(user.banner)} alt="" />}
           </div>
           <div className="row gap-16" style={{ alignItems: 'center' }}>
             <Avatar user={user} size={72} link={false} />
