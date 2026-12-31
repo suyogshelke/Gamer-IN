@@ -72,6 +72,12 @@ export const uploadPostMedia = multer({
   limits: { fileSize: env.maxVideoMb * MB, files: 4 },
 }).array('media', 4);
 
+export const uploadChatMedia = multer({
+  storage: storageFor('posts'),
+  fileFilter: mediaFilter,
+  limits: { fileSize: env.maxVideoMb * MB, files: 2 },
+}).array('media', 2);
+
 function hasValidMagicBytes(buf, mimetype) {
   if (!buf || buf.length < 12) return false;
   switch (mimetype) {
@@ -154,6 +160,7 @@ export default {
   uploadBanner,
   uploadCommunityBanner,
   uploadPostMedia,
+  uploadChatMedia,
   validateUploadedMedia,
   enforceImageSize,
   fileToUrl,

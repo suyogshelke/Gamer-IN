@@ -3,6 +3,7 @@ import { body } from 'express-validator';
 import rateLimit from 'express-rate-limit';
 import * as chat from '../controllers/chatController.js';
 import { protect } from '../middleware/auth.js';
+import { uploadChatMedia, enforceImageSize, validateUploadedMedia } from '../middleware/upload.js';
 import validate from '../middleware/validate.js';
 
 const router = Router();
@@ -25,12 +26,15 @@ router.get('/:id/messages', chat.getConversationMessages);
 router.post(
   '/:id/messages',
   messageLimiter,
-  [
-    body('content').optional().isString().trim().isLength({ max: 2000 }).withMessage('Message must be 2000 characters or fewer'),
-    body('sharedPostId').optional({ values: 'falsy' }).isMongoId().withMessage('Invalid shared post id'),
-  ],
-  validate,
+  uploadChatMedia,
+  enforceImageSize,
+  validateUploadedMedia('posts'),
   chat.sendDirectMessage
+);
+router.post(
+  '/:id/messages/:messageId/react',
+  messageLimiter,
+  chat.reactToDirectMessage
 );
 router.put('/:id/read', chat.markConversationRead);
 

@@ -102,7 +102,7 @@ export default function Home() {
       >
         <div className="col gap-16">
           {items.map((post) => (
-            <PostCard key={post._id} post={post} onDelete={onDelete} />
+            <PostCard key={post._id} post={post} playlist={items} onDelete={onDelete} />
           ))}
         </div>
 

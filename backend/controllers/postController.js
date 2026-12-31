@@ -8,6 +8,7 @@ import {
   Comment,
   Like,
   Bookmark,
+  PollVote,
   Follow,
   Notification,
 } from '../models/index.js';
@@ -33,16 +34,36 @@ import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
 import { getSafetySets } from '../services/safetyService.js';
 
+function parsePollInput(raw) {
+  if (!raw) return null;
+  let obj = raw;
+  if (typeof raw === 'string') {
+    try { obj = JSON.parse(raw); } catch { throw ApiError.badRequest('Invalid poll format'); }
+  }
+  const question = String(obj?.question || '').trim().slice(0, 160);
+  const rawOptions = Array.isArray(obj?.options) ? obj.options : [];
+  const options = [...new Set(rawOptions.map((o) => String(o || '').trim().slice(0, 60)).filter(Boolean))].slice(0, 4);
+  if (!question) throw ApiError.badRequest('Poll needs a question');
+  if (options.length < 2) throw ApiError.badRequest('Poll needs at least 2 unique options');
+  const hours = obj?.expiresHours ? Math.min(168, Math.max(1, parseInt(obj.expiresHours, 10) || 24)) : 24;
+  return {
+    question,
+    options: options.map((text) => ({ text, votes: 0 })),
+    expiresAt: new Date(Date.now() + hours * 60 * 60 * 1000),
+  };
+}
+
 export const createPost = asyncHandler(async (req, res) => {
-  const { content = '', gameId, platform, communityId, visibility, kind } = req.body;
+  const { content = '', gameId, platform, communityId, visibility, kind, poll: rawPoll } = req.body;
   const media = await processUploadedPostMedia(req.files);
 
   // Roll back the uploaded media + generated thumbnails if validation fails below.
   const cleanup = async () => removeUploads(media.flatMap((m) => [m.url, m.thumbnail]));
 
   try {
-    if (!content.trim() && !media.length) {
-      throw ApiError.badRequest('Write something or attach a screenshot or clip');
+    const poll = parsePollInput(rawPoll);
+    if (!content.trim() && !media.length && !poll) {
+      throw ApiError.badRequest('Write something, attach media, or create a poll');
     }
     if (platform && !PLATFORMS.includes(platform)) throw ApiError.badRequest('Unknown platform');
     if (visibility && !VISIBILITY.includes(visibility)) throw ApiError.badRequest('Unknown visibility');
@@ -81,6 +102,7 @@ export const createPost = asyncHandler(async (req, res) => {
       community: community?._id || null,
       tags: extractTags(content),
       visibility: visibility || (community ? 'community' : 'public'),
+      ...(poll ? { poll } : {}),
     });
 
     // Denormalised counters.
@@ -403,6 +425,7 @@ export const deletePost = asyncHandler(async (req, res) => {
       ],
     }),
     Bookmark.deleteMany({ post: post._id }),
+    PollVote.deleteMany({ post: post._id }),
     Notification.deleteMany({ post: post._id }),
     removeUploads(post.media.flatMap((m) => [m.url, m.thumbnail])),
   ]);
@@ -421,6 +444,43 @@ export const deletePost = asyncHandler(async (req, res) => {
 
   await post.deleteOne();
   res.json({ success: true, data: { _id: req.params.id, message: 'Post deleted' } });
+});
+
+export const votePoll = asyncHandler(async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid post id');
+  const post = await Post.findById(req.params.id).select('author visibility isHidden poll').lean();
+  await assertCanViewPost(post, req.userId, req.user?.role);
+
+  if (!post.poll?.question || !Array.isArray(post.poll.options) || post.poll.options.length < 2) {
+    throw ApiError.badRequest('This post does not have an active poll');
+  }
+  if (post.poll.expiresAt && new Date(post.poll.expiresAt) <= new Date()) {
+    throw ApiError.badRequest('This poll has ended');
+  }
+
+  const idx = parseInt(req.body?.optionIndex, 10);
+  if (Number.isNaN(idx) || idx < 0 || idx >= post.poll.options.length) {
+    throw ApiError.badRequest('Select a valid poll option');
+  }
+
+  try {
+    await PollVote.create({ post: post._id, user: req.userId, optionIndex: idx });
+  } catch (err) {
+    if (err.code === 11000) {
+      throw ApiError.conflict('You have already voted in this poll');
+    }
+    throw err;
+  }
+
+  const updated = await Post.findByIdAndUpdate(
+    post._id,
+    { $inc: { [`poll.options.${idx}.votes`]: 1 } },
+    { new: true }
+  )
+    .select('poll')
+    .lean();
+
+  res.json({ success: true, data: { poll: updated.poll, userPollVote: idx } });
 });
 
 /**

@@ -1,6 +1,8 @@
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import { User, OtpChallenge, OAuthExchange } from '../models/index.js';
+import env from '../config/env.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { signToken } from '../utils/token.js';
@@ -8,6 +10,13 @@ import { generateUniqueGamerId } from '../utils/gamerId.js';
 import { escapeRegex } from '../utils/text.js';
 import { validatePasswordStrength } from '../utils/passwordPolicy.js';
 import { invalidateUserSearchCache } from '../services/userSearchService.js';
+import {
+  generateTotpSecret,
+  buildOtpAuthUri,
+  verifyTotpCode,
+  hashBackupCode,
+  generateBackupCodes,
+} from '../services/totpService.js';
 import {
   sendPasswordResetOtp,
   sendAccountVerificationOtp,
@@ -204,8 +213,22 @@ export const register = asyncHandler(async (req, res) => {
  * POST /api/auth/login
  * Accepts email or username alongside password.
  */
+async function consumeSecondFactor(user, rawCode) {
+  const code = String(rawCode || '').trim();
+  if (!code) return false;
+  if (verifyTotpCode(user.totpSecret, code)) return true;
+
+  const hashed = hashBackupCode(code);
+  const idx = (user.totpBackupCodes || []).indexOf(hashed);
+  if (idx >= 0) {
+    user.totpBackupCodes.splice(idx, 1);
+    return true;
+  }
+  return false;
+}
+
 export const login = asyncHandler(async (req, res) => {
-  const { identifier, password } = req.body;
+  const { identifier, password, totpCode } = req.body;
   const key = String(identifier || '').trim();
 
   const user = await User.findOne({
@@ -213,7 +236,7 @@ export const login = asyncHandler(async (req, res) => {
       { email: key.toLowerCase() },
       { username: new RegExp(`^${escapeRegex(key)}$`, 'i') },
     ],
-  }).select('+password');
+  }).select('+password +totpSecret +totpBackupCodes');
 
   if (!user) throw ApiError.unauthorized('Incorrect username/email or password');
 
@@ -228,11 +251,58 @@ export const login = asyncHandler(async (req, res) => {
 
   assertAccountActive(user);
 
+  if (user.totpEnabled) {
+    if (!totpCode) {
+      const challengeToken = jwt.sign(
+        { sub: String(user._id), purpose: 'login_2fa', tv: user.tokenVersion ?? 0 },
+        env.jwtSecret,
+        { expiresIn: '5m', algorithm: 'HS256' }
+      );
+      return res.json({
+        success: true,
+        data: { requires2fa: true, challengeToken },
+      });
+    }
+    const ok = await consumeSecondFactor(user, totpCode);
+    if (!ok) throw ApiError.unauthorized('Invalid authenticator or backup code');
+  }
+
   user.lastActiveAt = new Date();
   await user.save({ validateBeforeSave: false });
 
   const token = signToken(user);
   res.json({ success: true, data: { user: user.toPrivateJSON(), token } });
+});
+
+/** POST /api/auth/login/2fa */
+export const verifyLogin2fa = asyncHandler(async (req, res) => {
+  const { challengeToken, code } = req.body;
+  if (!challengeToken || !code) throw ApiError.badRequest('Challenge token and 2FA code are required');
+
+  let payload;
+  try {
+    payload = jwt.verify(String(challengeToken), env.jwtSecret, { algorithms: ['HS256'] });
+  } catch {
+    throw ApiError.unauthorized('2FA challenge expired — please sign in again');
+  }
+  if (payload?.purpose !== 'login_2fa' || !payload?.sub) {
+    throw ApiError.unauthorized('Invalid 2FA challenge');
+  }
+
+  const user = await User.findById(payload.sub).select('+password +totpSecret +totpBackupCodes');
+  if (!user) throw ApiError.unauthorized('Account not found');
+  assertAccountActive(user);
+  if ((payload.tv ?? 0) !== (user.tokenVersion ?? 0)) {
+    throw ApiError.unauthorized('Session invalidated — please sign in again');
+  }
+
+  const ok = await consumeSecondFactor(user, code);
+  if (!ok) throw ApiError.unauthorized('Invalid authenticator or backup code');
+
+  user.lastActiveAt = new Date();
+  await user.save({ validateBeforeSave: false });
+
+  res.json({ success: true, data: { user: user.toPrivateJSON(), token: signToken(user) } });
 });
 
 /** GET /api/auth/google/url?origin=... */
@@ -479,6 +549,102 @@ export const logout = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { message: 'Signed out' } });
 });
 
+/** POST /api/auth/logout-all - Revoke every active JWT/Socket session cleanly via tokenVersion. */
+export const logoutAllDevices = asyncHandler(async (req, res) => {
+  const includeSelf = Boolean(req.body?.includeSelf);
+  const user = await User.findById(req.userId).select('+password');
+  if (!user) throw ApiError.unauthorized();
+
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save({ validateBeforeSave: false });
+
+  if (includeSelf) {
+    return res.json({ success: true, data: { signedOutAll: true } });
+  }
+  const token = signToken(user);
+  res.json({ success: true, data: { signedOutOthers: true, token, user: user.toPrivateJSON() } });
+});
+
+/** POST /api/auth/2fa/setup */
+export const setupTotp = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.userId).select('+totpPendingSecret');
+  if (!user) throw ApiError.unauthorized();
+  if (user.totpEnabled) throw ApiError.badRequest('Two-factor authentication is already enabled');
+
+  const secret = generateTotpSecret();
+  user.totpPendingSecret = secret;
+  await user.save({ validateBeforeSave: false });
+
+  const otpauthUrl = buildOtpAuthUri({
+    secret,
+    accountName: user.email || user.username,
+    issuer: 'GameRIN',
+  });
+  res.json({ success: true, data: { secret, otpauthUrl } });
+});
+
+/** POST /api/auth/2fa/verify */
+export const enableTotp = asyncHandler(async (req, res) => {
+  const code = String(req.body?.code || '').trim();
+  const user = await User.findById(req.userId).select('+password +totpPendingSecret +totpSecret +totpBackupCodes');
+  if (!user) throw ApiError.unauthorized();
+  if (!user.totpPendingSecret) throw ApiError.badRequest('Start 2FA setup first');
+
+  if (!verifyTotpCode(user.totpPendingSecret, code)) {
+    throw ApiError.badRequest('Invalid 6-digit authenticator code');
+  }
+
+  const { plain, hashed } = generateBackupCodes(8);
+  user.totpSecret = user.totpPendingSecret;
+  user.totpPendingSecret = '';
+  user.totpEnabled = true;
+  user.totpBackupCodes = hashed;
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save({ validateBeforeSave: false });
+
+  res.json({
+    success: true,
+    data: {
+      totpEnabled: true,
+      backupCodes: plain,
+      token: signToken(user),
+      user: user.toPrivateJSON(),
+    },
+  });
+});
+
+/** POST /api/auth/2fa/disable */
+export const disableTotp = asyncHandler(async (req, res) => {
+  const { password = '', code = '' } = req.body;
+  const user = await User.findById(req.userId).select('+password +totpSecret +totpPendingSecret +totpBackupCodes');
+  if (!user) throw ApiError.unauthorized();
+  if (!user.totpEnabled) throw ApiError.badRequest('Two-factor authentication is not enabled');
+
+  if (user.password) {
+    const pwMatch = await user.comparePassword(String(password));
+    if (!pwMatch) throw ApiError.unauthorized('Current password is incorrect');
+  }
+
+  const ok = await consumeSecondFactor(user, code);
+  if (!ok) throw ApiError.badRequest('Enter a valid 6-digit authenticator or backup code');
+
+  user.totpEnabled = false;
+  user.totpSecret = '';
+  user.totpPendingSecret = '';
+  user.totpBackupCodes = [];
+  user.tokenVersion = (user.tokenVersion || 0) + 1;
+  await user.save({ validateBeforeSave: false });
+
+  res.json({
+    success: true,
+    data: {
+      totpEnabled: false,
+      token: signToken(user),
+      user: user.toPrivateJSON(),
+    },
+  });
+});
+
 /** GET /api/auth/me */
 export const getMe = asyncHandler(async (req, res) => {
   const user = await User.findById(req.userId)
@@ -614,6 +780,11 @@ export default {
   sendEmailVerifyOtp,
   confirmEmailVerifyOtp,
   logout,
+  logoutAllDevices,
+  verifyLogin2fa,
+  setupTotp,
+  enableTotp,
+  disableTotp,
   getMe,
   changePassword,
   checkUsername,

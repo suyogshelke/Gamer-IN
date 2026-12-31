@@ -83,7 +83,12 @@ router.get('/check-username', auth.checkUsername);
 // Classic Email/Username + Password auth
 router.post('/register', authLimiter, registerRules, validate, auth.register);
 router.post('/login', authLimiter, loginRules, validate, auth.login);
+router.post('/login/2fa', authLimiter, auth.verifyLogin2fa);
 router.post('/logout', auth.logout);
+router.post('/logout-all', protect, auth.logoutAllDevices);
+router.post('/2fa/setup', protect, auth.setupTotp);
+router.post('/2fa/verify', protect, auth.enableTotp);
+router.post('/2fa/disable', protect, auth.disableTotp);
 router.get('/me', protect, auth.getMe);
 router.put('/password', protect, passwordRules, validate, auth.changePassword);
 router.post(

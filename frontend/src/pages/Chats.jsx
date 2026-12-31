@@ -4,6 +4,7 @@ import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Icon, { PlatformIcon } from '../components/Icon.jsx';
 import SquadLobbyChat from '../components/SquadLobbyChat.jsx';
+import ChatMessageContent from '../components/ChatMessageContent.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -22,7 +23,7 @@ export default function Chats() {
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { socket, refreshCounts, setUnreadChats } = useSocket();
+  const { socket, refreshCounts, setUnreadChats, seedPresence } = useSocket();
   const toast = useToast();
   const { openMedia } = useMediaViewer();
 
@@ -45,23 +46,35 @@ export default function Chats() {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [peerTyping, setPeerTyping] = useState(false);
+  const [replyTo, setReplyTo] = useState(null);
+  const [attachFiles, setAttachFiles] = useState([]);
+  const [uploadPct, setUploadPct] = useState(0);
+  const [dragOver, setDragOver] = useState(false);
   const typingTimerRef = useRef(null);
   const chatInputRef = useRef(null);
+  const attachInputRef = useRef(null);
   const endRef = useRef(null);
 
   const loadInbox = useCallback(async () => {
     try {
       const res = await chatsApi.list();
-      setConversations(res.conversations || []);
-      setFriends(res.friends || []);
+      const convList = res.conversations || [];
+      const friendList = res.friends || [];
+      setConversations(convList);
+      setFriends(friendList);
       setSquads(res.squads || []);
       if (typeof res.unreadTotal === 'number') setUnreadChats(res.unreadTotal);
+      const peersAndFriends = [
+        ...convList.map((c) => c.peer),
+        ...friendList,
+      ].filter(Boolean);
+      if (peersAndFriends.length) seedPresence(peersAndFriends);
     } catch (err) {
       toast.error(err.message || 'Could not load chats');
     } finally {
       setLoadingList(false);
     }
-  }, [toast, setUnreadChats]);
+  }, [toast, setUnreadChats, seedPresence]);
 
   useEffect(() => {
     loadInbox();
@@ -135,6 +148,9 @@ export default function Chats() {
     let alive = true;
     setLoadingMsgs(true);
     setPeerTyping(false);
+    setReplyTo(null);
+    setAttachFiles([]);
+    setUploadPct(0);
     chatsApi
       .messages(activeConvId, { limit: 60 })
       .then((res) => {
@@ -193,15 +209,29 @@ export default function Chats() {
       }
     };
 
+    const onDmReaction = (payload) => {
+      if (String(payload?.conversationId) !== String(activeConvId)) return;
+      if (!payload?.messageId) return;
+      setMessages((prev) =>
+        prev.map((m) =>
+          String(m._id) === String(payload.messageId)
+            ? { ...m, reactions: payload.reactions || [] }
+            : m
+        )
+      );
+    };
+
     socket.on('dm:message', onDmMessage);
     socket.on('dm:notify', onDmNotify);
     socket.on('dm:typing', onTyping);
+    socket.on('dm:reaction', onDmReaction);
 
     return () => {
       if (activeConvId) socket.emit('dm:leave_room', activeConvId);
       socket.off('dm:message', onDmMessage);
       socket.off('dm:notify', onDmNotify);
       socket.off('dm:typing', onTyping);
+      socket.off('dm:reaction', onDmReaction);
     };
   }, [socket, tab, activeConvId, user?._id, loadInbox, refreshCounts]);
 
@@ -284,14 +314,70 @@ export default function Chats() {
     }
   };
 
+  const addAttachFiles = (incoming) => {
+    const valid = Array.from(incoming || []).filter(
+      (f) => f.type.startsWith('image/') || f.type.startsWith('video/')
+    );
+    if (!valid.length) return;
+    setAttachFiles((prev) => [...prev, ...valid].slice(0, 2));
+  };
+
+  const reactDm = async (messageId, emoji) => {
+    if (!activeConvId) return;
+    try {
+      const res = await chatsApi.reactMessage(activeConvId, messageId, emoji);
+      if (res?.reactions) {
+        setMessages((prev) =>
+          prev.map((m) => (String(m._id) === String(messageId) ? { ...m, reactions: res.reactions } : m))
+        );
+      }
+    } catch (err) {
+      toast.error(err.message || 'Could not update reaction');
+    }
+  };
+
+  const openAttachment = (msg, idx) => {
+    const media = msg?.attachments || [];
+    if (!media.length) return;
+    openMedia({
+      post: {
+        _id: msg._id,
+        kind: media[idx]?.type === 'video' ? 'clip' : 'post',
+        media,
+        author: msg.sender,
+        content: msg.content,
+      },
+      index: idx,
+      noSaveShare: true,
+    });
+  };
+
   const sendDm = async (e) => {
     e.preventDefault();
     const content = draft.trim();
-    if (!content || !activeConvId || sending) return;
+    if ((!content && attachFiles.length === 0) || !activeConvId || sending) return;
     setSending(true);
+    setUploadPct(0);
     try {
-      const res = await chatsApi.send(activeConvId, { content });
+      let res;
+      if (attachFiles.length > 0) {
+        const fd = new FormData();
+        if (content) fd.append('content', content);
+        if (replyTo?._id) fd.append('replyToId', replyTo._id);
+        attachFiles.forEach((f) => fd.append('media', f));
+        res = await chatsApi.send(activeConvId, fd, (evt) => {
+          if (evt.total) setUploadPct(Math.round((evt.loaded / evt.total) * 100));
+        });
+      } else {
+        res = await chatsApi.send(activeConvId, {
+          content,
+          replyToId: replyTo?._id || undefined,
+        });
+      }
       setDraft('');
+      setReplyTo(null);
+      setAttachFiles([]);
+      setUploadPct(0);
       if (socket) socket.emit('dm:typing', { conversationId: activeConvId, isTyping: false });
       if (res?.message) {
         setMessages((prev) =>
@@ -632,138 +718,241 @@ export default function Chats() {
               </header>
 
               <div
-                style={{
-                  flex: 1,
-                  padding: 18,
-                  overflowY: 'auto',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 10,
-                  maxHeight: '56vh',
+                className={dragOver ? 'chat-drop-active' : ''}
+                onDragOver={(e) => {
+                  if (!canReply) return;
+                  e.preventDefault();
+                  setDragOver(true);
                 }}
+                onDragLeave={() => setDragOver(false)}
+                onDrop={(e) => {
+                  if (!canReply) return;
+                  e.preventDefault();
+                  setDragOver(false);
+                  addAttachFiles(e.dataTransfer?.files);
+                }}
+                style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
               >
-                {loadingMsgs && <div className="text-sm dim center" style={{ padding: 24 }}>Loading messages…</div>}
-                {!loadingMsgs && !messages.length && (
-                  <div className="text-sm dim center" style={{ padding: 36 }}>
-                    Say hi to {activeConv.peer?.displayName || activeConv.peer?.username} or coordinate your next match!
-                  </div>
-                )}
+                <div
+                  style={{
+                    flex: 1,
+                    padding: 18,
+                    overflowY: 'auto',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 10,
+                    maxHeight: '56vh',
+                  }}
+                >
+                  {loadingMsgs && <div className="text-sm dim center" style={{ padding: 24 }}>Loading messages…</div>}
+                  {!loadingMsgs && !messages.length && (
+                    <div className="text-sm dim center" style={{ padding: 36 }}>
+                      Say hi to {activeConv.peer?.displayName || activeConv.peer?.username} or drag &amp; drop a clip or screenshot!
+                    </div>
+                  )}
 
-                {messages.map((m) => {
-                  const mine = String(m.sender?._id || m.sender) === String(user?._id);
-                  const shared = m.sharedPost;
-                  return (
-                    <div
-                      key={m._id}
-                      style={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: mine ? 'flex-end' : 'flex-start',
-                      }}
-                    >
+                  {messages.map((m) => {
+                    const mine = String(m.sender?._id || m.sender) === String(user?._id);
+                    const shared = m.sharedPost;
+                    return (
                       <div
+                        key={m._id}
                         style={{
-                          maxWidth: '75%',
-                          padding: '10px 14px',
-                          borderRadius: 14,
-                          background: mine ? 'var(--accent-soft)' : 'var(--surface-2)',
-                          border: mine ? '1px solid var(--accent-line)' : '1px solid var(--glass-border)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: mine ? 'flex-end' : 'flex-start',
                         }}
                       >
-                        {m.content && (
-                          <div className="text-sm" style={{ lineHeight: 1.45, wordBreak: 'break-word' }}>
-                            {m.content}
-                          </div>
-                        )}
-                        {shared && (
-                          <div
-                            className="card card-pad mt-8"
-                            style={{ background: 'var(--bg-2)' }}
-                          >
-                            <div className="spread gap-6 mb-4">
-                              <span className="text-xs dim">
-                                {shared.kind === 'clip' ? 'Shared Clip' : 'Shared Post'} by @{shared.author?.username}
-                              </span>
-                              <Link to={`/post/${shared._id}`} className="text-xs tag">
-                                Open
-                              </Link>
-                            </div>
-                            {shared.content && (
-                              <div className="text-sm nowrap">
-                                {shared.content}
-                              </div>
-                            )}
-                            {shared.media?.[0]?.type === 'video' && (
-                              <button
-                                type="button"
-                                onClick={() => openMedia({ post: shared, index: 0 })}
-                                className="inline-media-wrap single mt-8"
-                                style={{ width: '100%', maxHeight: 200, minHeight: 130, borderRadius: 10 }}
-                              >
-                                <video
-                                  src={mediaUrl(shared.media[0].url)}
-                                  preload="metadata"
-                                  muted
-                                  poster={shared.media[0].thumbnail ? mediaUrl(shared.media[0].thumbnail) : undefined}
-                                  style={{ maxHeight: 200 }}
-                                />
-                                <span className="inline-center-play" aria-hidden="true">
-                                  <Icon name="play" size={20} />
+                        <div
+                          style={{
+                            maxWidth: '75%',
+                            padding: '10px 14px',
+                            borderRadius: 14,
+                            background: mine ? 'var(--accent-soft)' : 'var(--surface-2)',
+                            border: mine ? '1px solid var(--accent-line)' : '1px solid var(--glass-border)',
+                          }}
+                        >
+                          <ChatMessageContent
+                            message={m}
+                            myUserId={user?._id}
+                            onReply={
+                              canReply
+                                ? (msg) => {
+                                    setReplyTo(msg);
+                                    chatInputRef.current?.focus();
+                                  }
+                                : undefined
+                            }
+                            onReact={reactDm}
+                            onOpenAttachment={openAttachment}
+                          />
+                          {shared && (
+                            <div
+                              className="card card-pad mt-8"
+                              style={{ background: 'var(--bg-2)' }}
+                            >
+                              <div className="spread gap-6 mb-4">
+                                <span className="text-xs dim">
+                                  {shared.kind === 'clip' ? 'Shared Clip' : 'Shared Post'} by @{shared.author?.username}
                                 </span>
-                              </button>
-                            )}
-                            {shared.media?.[0]?.type === 'image' && (
-                              <button
-                                type="button"
-                                className="inline-img-btn mt-8"
-                                style={{ borderRadius: 8, overflow: 'hidden' }}
-                                onClick={() => openMedia({ post: shared, index: 0 })}
-                              >
-                                <img
-                                  src={mediaUrl(shared.media[0].url)}
-                                  alt=""
-                                  style={{ width: '100%', maxHeight: 150, objectFit: 'cover', borderRadius: 8 }}
-                                />
-                              </button>
-                            )}
+                                <Link to={`/post/${shared._id}`} className="text-xs tag">
+                                  Open
+                                </Link>
+                              </div>
+                              {shared.content && (
+                                <div className="text-sm nowrap">
+                                  {shared.content}
+                                </div>
+                              )}
+                              {shared.media?.[0]?.type === 'video' && (
+                                <button
+                                  type="button"
+                                  onClick={() => openMedia({ post: shared, index: 0 })}
+                                  className="inline-media-wrap single mt-8"
+                                  style={{ width: '100%', maxHeight: 200, minHeight: 130, borderRadius: 10 }}
+                                >
+                                  <video
+                                    src={mediaUrl(shared.media[0].url)}
+                                    preload="metadata"
+                                    muted
+                                    poster={shared.media[0].thumbnail ? mediaUrl(shared.media[0].thumbnail) : undefined}
+                                    style={{ maxHeight: 200 }}
+                                  />
+                                  <span className="inline-center-play" aria-hidden="true">
+                                    <Icon name="play" size={20} />
+                                  </span>
+                                </button>
+                              )}
+                              {shared.media?.[0]?.type === 'image' && (
+                                <button
+                                  type="button"
+                                  className="inline-img-btn mt-8"
+                                  style={{ borderRadius: 8, overflow: 'hidden' }}
+                                  onClick={() => openMedia({ post: shared, index: 0 })}
+                                >
+                                  <img
+                                    src={mediaUrl(shared.media[0].url)}
+                                    alt=""
+                                    style={{ width: '100%', maxHeight: 150, objectFit: 'cover', borderRadius: 8 }}
+                                  />
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          <div className="text-xs dim mt-4" style={{ fontSize: 11 }}>
+                            {timeAgo(m.createdAt)}
                           </div>
-                        )}
-                        <div className="text-xs dim mt-4" style={{ fontSize: 11 }}>
-                          {timeAgo(m.createdAt)}
                         </div>
                       </div>
+                    );
+                  })}
+
+                  {peerTyping && (
+                    <div className="text-xs dim fade-in">
+                      {activeConv.peer?.displayName || activeConv.peer?.username} is typing…
                     </div>
-                  );
-                })}
+                  )}
+                  <div ref={endRef} />
+                </div>
 
-                {peerTyping && (
-                  <div className="text-xs dim fade-in">
-                    {activeConv.peer?.displayName || activeConv.peer?.username} is typing…
-                  </div>
-                )}
-                <div ref={endRef} />
-              </div>
+                <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)' }}>
+                  {canReply ? (
+                    <div className="col gap-8">
+                      {replyTo && (
+                        <div className="chat-reply-banner spread gap-8">
+                          <div style={{ minWidth: 0 }}>
+                            <div className="text-xs" style={{ fontWeight: 700 }}>
+                              Replying to @{replyTo.sender?.username || 'gamer'}
+                            </div>
+                            <div className="text-xs dim nowrap">
+                              {replyTo.content || (replyTo.attachments?.length ? 'Media attachment' : 'Shared post')}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            className="icon-btn sm"
+                            onClick={() => setReplyTo(null)}
+                            aria-label="Cancel reply"
+                          >
+                            <Icon name="close" size={13} />
+                          </button>
+                        </div>
+                      )}
 
-              <div style={{ padding: '12px 16px', borderTop: '1px solid var(--border)' }}>
-                {canReply ? (
-                  <form className="row gap-8" onSubmit={sendDm}>
-                    <input
-                      ref={chatInputRef}
-                      className="input grow"
-                      maxLength={2000}
-                      placeholder={`Message @${activeConv.peer?.username}…`}
-                      value={draft}
-                      onChange={(e) => handleDraftChange(e.target.value)}
-                    />
-                    <button type="submit" className="btn btn-primary" disabled={sending || !draft.trim()}>
-                      <Icon name="send" size={15} /> Send
-                    </button>
-                  </form>
-                ) : (
-                  <div className="text-xs dim center">
-                    Follow each other (mutual friends) to send new messages in this chat.
-                  </div>
-                )}
+                      {attachFiles.length > 0 && (
+                        <div className="row gap-8 wrap">
+                          {attachFiles.map((f, idx) => (
+                            <div key={`${f.name}-${idx}`} className="chat-attach-preview">
+                              <span className="text-xs nowrap" style={{ maxWidth: 160 }}>
+                                {f.type.startsWith('video/') ? 'Clip: ' : 'Img: '}
+                                {f.name}
+                              </span>
+                              <button
+                                type="button"
+                                className="chat-attach-rm"
+                                onClick={() => setAttachFiles((prev) => prev.filter((_, i) => i !== idx))}
+                                aria-label="Remove attachment"
+                              >
+                                ×
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {sending && attachFiles.length > 0 && uploadPct > 0 && (
+                        <div className="row gap-8">
+                          <div className="progress-track grow" style={{ height: 5 }}>
+                            <div className="progress-fill" style={{ width: `${uploadPct}%` }} />
+                          </div>
+                          <span className="text-xs muted">{uploadPct}%</span>
+                        </div>
+                      )}
+
+                      <form className="row gap-8" onSubmit={sendDm}>
+                        <input
+                          ref={attachInputRef}
+                          type="file"
+                          multiple
+                          accept="image/*,video/mp4,video/webm,video/quicktime"
+                          hidden
+                          onChange={(e) => {
+                            addAttachFiles(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline btn-sm"
+                          onClick={() => attachInputRef.current?.click()}
+                          title="Attach image or clip (up to 2)"
+                          disabled={sending || attachFiles.length >= 2}
+                        >
+                          <Icon name="image" size={15} />
+                        </button>
+                        <input
+                          ref={chatInputRef}
+                          className="input grow"
+                          maxLength={2000}
+                          placeholder={`Message @${activeConv.peer?.username}…`}
+                          value={draft}
+                          onChange={(e) => handleDraftChange(e.target.value)}
+                        />
+                        <button
+                          type="submit"
+                          className="btn btn-primary"
+                          disabled={sending || (!draft.trim() && attachFiles.length === 0)}
+                        >
+                          <Icon name="send" size={15} /> {sending ? `${uploadPct || 100}%` : 'Send'}
+                        </button>
+                      </form>
+                    </div>
+                  ) : (
+                    <div className="text-xs dim center">
+                      Follow each other (mutual friends) to send new messages in this chat.
+                    </div>
+                  )}
+                </div>
               </div>
             </>
           ) : tab === 'squads' && activeSquad ? (

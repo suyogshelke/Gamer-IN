@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { PLATFORMS, GENRES, USER_ROLES } from '../utils/constants.js';
+import { PLATFORMS, GENRES, USER_ROLES, SQUAD_REGIONS } from '../utils/constants.js';
 import { levelProgress } from '../utils/level.js';
 import { validatePasswordStrength } from '../utils/passwordPolicy.js';
 
@@ -124,6 +124,10 @@ const userSchema = new Schema(
     resetPasswordOtpExpire: Date,
     resetPasswordOtpAttempts: { type: Number, default: 0 },
     tokenVersion: { type: Number, default: 0 },
+    totpEnabled: { type: Boolean, default: false },
+    totpSecret: { type: String, default: '', select: false },
+    totpPendingSecret: { type: String, default: '', select: false },
+    totpBackupCodes: { type: [String], default: [], select: false },
 
     // --- Gaming identity -------------------------------------------------
     gamerId: { type: String, unique: true, sparse: true, index: true },
@@ -131,6 +135,8 @@ const userSchema = new Schema(
     banner: { type: String, default: '' },
     bio: { type: String, trim: true, maxlength: 300, default: '' },
     location: { type: String, trim: true, maxlength: 60, default: '' },
+    preferredRegion: { type: String, enum: SQUAD_REGIONS, default: 'Any Region' },
+    lfgStatus: { type: Boolean, default: false },
     platforms: [{ type: String, enum: PLATFORMS }],
     genres: [{ type: String, enum: GENRES }],
     favoriteGames: [{ type: Schema.Types.ObjectId, ref: 'Game' }],
@@ -288,6 +294,8 @@ userSchema.methods.toPublicJSON = function () {
     banner: this.banner,
     bio: this.bio,
     location: this.location,
+    preferredRegion: this.preferredRegion || 'Any Region',
+    lfgStatus: Boolean(this.lfgStatus),
     platforms: this.platforms || [],
     genres: this.genres || [],
     favoriteGames: this.favoriteGames || [],
@@ -317,6 +325,7 @@ userSchema.methods.toPrivateJSON = function () {
     onboardingCompleted: this.onboardingCompleted !== false,
     onboardingStep: this.onboardingStep || 'completed',
     hasPassword: Boolean(this.password),
+    totpEnabled: Boolean(this.totpEnabled),
   };
 };
 
@@ -359,7 +368,7 @@ export function buildUserSearchKeys(username = '', displayName = '') {
 
 /** Fields to select when a user is only being embedded, not shown in full. */
 export const USER_CARD_FIELDS =
-  'username displayName avatar gamerId isCreator reputation gamingAccounts gamingRanks';
+  'username displayName avatar gamerId isCreator reputation gamingAccounts gamingRanks lfgStatus preferredRegion';
 
 const User = model('User', userSchema);
 export default User;

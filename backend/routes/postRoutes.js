@@ -30,6 +30,7 @@ router
   .delete(protect, posts.deletePost);
 
 router.route('/:id/like').post(protect, posts.likePost).delete(protect, posts.unlikePost);
+router.post('/:id/vote', protect, posts.votePoll);
 router.route('/:id/bookmark').post(protect, bookmarks.bookmarkPost).delete(protect, bookmarks.unbookmarkPost);
 router.get('/:id/likes', optionalAuth, posts.getPostLikes);
 router.post('/:id/view', posts.registerView);

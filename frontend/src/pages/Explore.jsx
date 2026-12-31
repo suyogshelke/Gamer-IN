@@ -55,14 +55,14 @@ export default function Explore() {
       <Loadable loading={loading} error={error} onRetry={reload} isEmpty={false}>
         {tab === 'trending' && (
           <div className="col gap-16">
-            {trending.length ? trending.map((p) => <PostCard key={p._id} post={p} />)
+            {trending.length ? trending.map((p) => <PostCard key={p._id} post={p} playlist={trending} />)
               : <p className="dim text-sm center" style={{ padding: 24 }}>Nothing trending yet.</p>}
           </div>
         )}
 
         {tab === 'clips' && (
           <div className="col gap-16">
-            {clips.length ? clips.map((p) => <PostCard key={p._id} post={p} />)
+            {clips.length ? clips.map((p) => <PostCard key={p._id} post={p} playlist={clips} />)
               : <p className="dim text-sm center" style={{ padding: 24 }}>No clips posted yet.</p>}
           </div>
         )}

@@ -44,6 +44,18 @@ const postSchema = new Schema(
     tags: [{ type: String, lowercase: true, trim: true }],
     visibility: { type: String, enum: VISIBILITY, default: 'public' },
 
+    poll: {
+      question: { type: String, trim: true, maxlength: 160, default: '' },
+      options: [
+        {
+          text: { type: String, trim: true, maxlength: 60, required: true },
+          votes: { type: Number, default: 0, min: 0 },
+          _id: false,
+        },
+      ],
+      expiresAt: { type: Date, default: null },
+    },
+
     counts: {
       likes: { type: Number, default: 0, min: 0 },
       comments: { type: Number, default: 0, min: 0 },
@@ -80,8 +92,9 @@ postSchema.pre('validate', function (next) {
   const hasText = Boolean(this.content && this.content.trim());
   const hasMedia = Array.isArray(this.media) && this.media.length > 0;
   const hasAchievement = Boolean(this.achievement);
-  if (!hasText && !hasMedia && !hasAchievement) {
-    this.invalidate('content', 'A post needs text, media, or an achievement');
+  const hasPoll = Boolean(this.poll?.question && Array.isArray(this.poll?.options) && this.poll.options.length >= 2);
+  if (!hasText && !hasMedia && !hasAchievement && !hasPoll) {
+    this.invalidate('content', 'A post needs text, media, a poll, or an achievement');
   }
   if (this.kind === 'clip' && !this.media.some((m) => m.type === 'video')) {
     this.invalidate('media', 'A clip needs a video');

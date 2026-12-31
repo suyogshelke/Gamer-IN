@@ -5,6 +5,7 @@ export { default as Post } from './Post.js';
 export { default as Comment } from './Comment.js';
 export { default as Like } from './Like.js';
 export { default as Bookmark } from './Bookmark.js';
+export { default as PollVote } from './PollVote.js';
 export { default as Follow } from './Follow.js';
 export { default as Community, COMMUNITY_CARD_FIELDS } from './Community.js';
 export { default as CommunityMember } from './CommunityMember.js';

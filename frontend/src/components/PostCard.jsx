@@ -262,7 +262,50 @@ const REPORT_REASONS = [
   { key: 'other', label: 'Something else' },
 ];
 
-export default function PostCard({ post: initial, onDelete, detail = false, canPin = false, onTogglePin }) {
+function PollBlock({ poll, userVote, expired, busy, onVote }) {
+  if (!poll?.question || !Array.isArray(poll.options) || poll.options.length < 2) return null;
+  const totalVotes = poll.options.reduce((s, o) => s + (o.votes || 0), 0);
+  const showResults = userVote !== null && userVote !== undefined || expired;
+
+  return (
+    <div className="poll-card mt-12" onClick={(e) => e.stopPropagation()}>
+      <div className="spread gap-8 mb-10">
+        <b style={{ fontSize: 15 }}>{poll.question}</b>
+        <span className="text-xs dim">
+          {expired ? 'Final results' : poll.expiresAt ? `Ends ${timeAgo(poll.expiresAt)}` : 'Active'}
+        </span>
+      </div>
+      <div className="col gap-8">
+        {poll.options.map((opt, idx) => {
+          const votes = opt.votes || 0;
+          const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+          const chosen = userVote === idx;
+          return (
+            <button
+              key={idx}
+              type="button"
+              disabled={showResults || busy}
+              onClick={() => onVote(idx)}
+              className={`poll-opt ${chosen ? 'chosen' : ''} ${showResults ? 'revealed' : ''}`}
+            >
+              {showResults && <span className="poll-fill" style={{ width: `${pct}%` }} />}
+              <span className="poll-label">
+                <span>{opt.text}</span>
+                {chosen && <Icon name="check" size={13} />}
+              </span>
+              {showResults && <span className="poll-pct">{pct}%</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="text-xs dim mt-8">
+        {compactNumber(totalVotes)} {totalVotes === 1 ? 'vote' : 'votes'}
+      </div>
+    </div>
+  );
+}
+
+export default function PostCard({ post: initial, playlist = null, onDelete, detail = false, canPin = false, onTogglePin }) {
   const { isAuthed, user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -271,6 +314,10 @@ export default function PostCard({ post: initial, onDelete, detail = false, canP
   const [liked, setLiked] = useState(Boolean(initial.isLiked));
   const [likes, setLikes] = useState(initial.counts?.likes || 0);
   const [saved, setSaved] = useState(Boolean(initial.isBookmarked));
+  const [userVote, setUserVote] = useState(
+    initial.userPollVote !== undefined && initial.userPollVote !== null ? initial.userPollVote : null
+  );
+  const [pollBusy, setPollBusy] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -320,8 +367,26 @@ export default function PostCard({ post: initial, onDelete, detail = false, canP
       post: { ...post, isBookmarked: saved },
       index,
       startTime,
+      playlist,
       onBookmarkSync: (_id, nextSaved) => setSaved(Boolean(nextSaved)),
     });
+  };
+
+  const handleVotePoll = async (optionIndex) => {
+    if (!isAuthed) return toast.error('Sign in to vote in polls');
+    if (pollBusy) return;
+    setPollBusy(true);
+    try {
+      const res = await postsApi.votePoll(post._id, optionIndex);
+      if (res?.poll) {
+        setPost((prev) => ({ ...prev, poll: res.poll }));
+        setUserVote(optionIndex);
+      }
+    } catch (err) {
+      toast.error(err.message || 'Could not record vote');
+    } finally {
+      setPollBusy(false);
+    }
   };
 
   const remove = async () => {
@@ -425,6 +490,11 @@ export default function PostCard({ post: initial, onDelete, detail = false, canP
             <span>@{author.username}</span>
             <span className="dot-sep">{timeAgo(post.createdAt)}</span>
             {post.isEdited && <span className="dot-sep">edited</span>}
+            {post.visibility === 'followers' && (
+              <span className="chip" style={{ padding: '1px 8px' }} title="Visible to followers only">
+                <Icon name="lock" size={11} /> Followers
+              </span>
+            )}
             {post.isPinned && (
               <span className="chip chip-accent" style={{ padding: '1px 8px' }}>
                 <Icon name="pin" size={11} /> Pinned
@@ -588,6 +658,14 @@ export default function PostCard({ post: initial, onDelete, detail = false, canP
           </div>
         </div>
       )}
+
+      <PollBlock
+        poll={post.poll}
+        userVote={userVote}
+        expired={Boolean(post.poll?.expiresAt && new Date(post.poll.expiresAt) <= new Date())}
+        busy={pollBusy}
+        onVote={handleVotePoll}
+      />
 
       <MediaGrid media={post.media} post={post} onOpenPlayBox={openPlayBox} />
 

@@ -212,3 +212,4 @@ export function injectMetaIntoHtml(html, meta) {
 }
 
 export default { escapeHtmlAttr, resolveRouteMeta, buildMetaTagsHtml, injectMetaIntoHtml };
+

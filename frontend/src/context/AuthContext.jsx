@@ -36,10 +36,30 @@ export function AuthProvider({ children }) {
   }, [refresh]);
 
   const login = useCallback(async (payload) => {
-    const { user: me, token } = await authApi.login(payload);
+    const res = await authApi.login(payload);
+    if (res?.requires2fa) return res;
+    setToken(res.token);
+    setUser(res.user);
+    return res.user;
+  }, []);
+
+  const verifyLogin2fa = useCallback(async (payload) => {
+    const { user: me, token } = await authApi.login2fa(payload);
     setToken(token);
     setUser(me);
     return me;
+  }, []);
+
+  const logoutAll = useCallback(async (includeSelf = false) => {
+    const res = await authApi.logoutAll({ includeSelf });
+    if (includeSelf) {
+      setToken(null);
+      setUser(null);
+      return res;
+    }
+    if (res?.token) setToken(res.token);
+    if (res?.user) setUser(res.user);
+    return res;
   }, []);
 
   const register = useCallback(async (payload) => {
@@ -76,9 +96,11 @@ export function AuthProvider({ children }) {
     loading,
     isAuthed: Boolean(user),
     login,
+    verifyLogin2fa,
     register,
     completeSession,
     logout,
+    logoutAll,
     refresh,
     patchUser,
     setUser,

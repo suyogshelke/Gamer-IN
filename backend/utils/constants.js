@@ -47,6 +47,44 @@ export const NOTIFICATION_TYPES = [
 
 export const SQUAD_VISIBILITY = ['public', 'friends', 'followers'];
 
+export const SQUAD_REGIONS = [
+  'Any Region',
+  'India / Mumbai',
+  'SEA / Singapore',
+  'EU West',
+  'NA East',
+  'NA West',
+  'Middle East',
+  'East Asia',
+];
+
+export const SQUAD_RANK_TIERS = [
+  'Any Rank',
+  'Bronze+',
+  'Silver+',
+  'Gold+',
+  'Platinum+',
+  'Diamond+',
+  'Ascendant+',
+  'Immortal+',
+  'Global Elite',
+  'Conqueror',
+];
+
+export const SQUAD_ROLES = [
+  'Entry',
+  'IGL',
+  'Support',
+  'Sniper',
+  'Controller',
+  'Duelist',
+  'Flex',
+  'Tank',
+  'Healer',
+];
+
+export const CHAT_REACTIONS = ['👍', '🔥', '😂', '❤️', '🎯', '🎮'];
+
 export const ACHIEVEMENT_CATEGORIES = ['social', 'content', 'community', 'gaming', 'milestone'];
 
 export const ACHIEVEMENT_RARITIES = ['common', 'rare', 'epic', 'legendary'];
@@ -98,6 +136,11 @@ export default {
   COMMUNITY_TYPES,
   COMMUNITY_ROLES,
   NOTIFICATION_TYPES,
+  SQUAD_VISIBILITY,
+  SQUAD_REGIONS,
+  SQUAD_RANK_TIERS,
+  SQUAD_ROLES,
+  CHAT_REACTIONS,
   ACHIEVEMENT_CATEGORIES,
   ACHIEVEMENT_RARITIES,
   REPORT_REASONS,

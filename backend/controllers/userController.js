@@ -31,7 +31,8 @@ import { getPagination, buildPage } from '../utils/paginate.js';
 import { removeUpload } from '../utils/files.js';
 import { sanitizeExternalUrl } from '../utils/text.js';
 import { fileToUrl } from '../middleware/upload.js';
-import { PLATFORMS, GENRES, POST_KINDS } from '../utils/constants.js';
+import { PLATFORMS, GENRES, POST_KINDS, SQUAD_REGIONS } from '../utils/constants.js';
+import { getOnlineUserIds, isUserOnline, emitGlobal } from '../services/socketService.js';
 import {
   POST_POPULATE,
   decoratePosts,
@@ -100,6 +101,7 @@ export const getProfile = asyncHandler(async (req, res) => {
     data: {
       user: {
         ...user.toPublicJSON(),
+        isOnline: isUserOnline(user._id),
         isFollowing,
         followsYou,
         isFriend,
@@ -169,11 +171,15 @@ export const updateProfile = asyncHandler(async (req, res) => {
   if (!user) throw ApiError.unauthorized();
   assertNotSuspended(user);
 
-  const { displayName, bio, location, platforms, genres, accent, links } = req.body;
+  const { displayName, bio, location, preferredRegion, lfgStatus, platforms, genres, accent, links } = req.body;
 
   if (displayName !== undefined) user.displayName = displayName;
   if (bio !== undefined) user.bio = bio;
   if (location !== undefined) user.location = location;
+  if (preferredRegion !== undefined && SQUAD_REGIONS.includes(preferredRegion)) {
+    user.preferredRegion = preferredRegion;
+  }
+  if (lfgStatus !== undefined) user.lfgStatus = Boolean(lfgStatus);
   if (accent !== undefined) user.accent = accent;
 
   if (Array.isArray(platforms)) {
@@ -828,6 +834,9 @@ function toCard(u) {
     isCreator: u.isCreator,
     reputation: u.reputation,
     level: levelProgress(u.reputation || 0).level,
+    isOnline: isUserOnline(u._id),
+    lfgStatus: Boolean(u.lfgStatus),
+    preferredRegion: u.preferredRegion || 'Any Region',
     bio: u.bio,
     platforms: u.platforms || [],
     gamingAccounts: u.gamingAccounts || {},
@@ -835,6 +844,43 @@ function toCard(u) {
     counts: u.counts,
   };
 }
+
+/** GET /api/users/presence?ids=id1,id2... */
+export const getPresence = asyncHandler(async (req, res) => {
+  const raw = String(req.query.ids || '').split(',').map((s) => s.trim()).filter((id) => mongoose.isValidObjectId(id)).slice(0, 60);
+  const online = getOnlineUserIds(raw);
+  const lfgRows = online.length
+    ? await User.find({ _id: { $in: online }, lfgStatus: true }).select('_id').lean()
+    : [];
+  res.json({
+    success: true,
+    data: { online, lfg: lfgRows.map((r) => String(r._id)) },
+  });
+});
+
+/** PUT /api/users/me/presence */
+export const updatePresence = asyncHandler(async (req, res) => {
+  const user = await User.findById(req.userId);
+  if (!user) throw ApiError.unauthorized();
+  assertNotSuspended(user);
+
+  if (req.body?.lfgStatus !== undefined) user.lfgStatus = Boolean(req.body.lfgStatus);
+  if (req.body?.preferredRegion && SQUAD_REGIONS.includes(req.body.preferredRegion)) {
+    user.preferredRegion = req.body.preferredRegion;
+  }
+  await user.save({ validateBeforeSave: false });
+
+  emitGlobal('presence:update', {
+    userId: String(user._id),
+    online: isUserOnline(user._id),
+    lfg: Boolean(user.lfgStatus),
+  });
+
+  res.json({
+    success: true,
+    data: { lfgStatus: Boolean(user.lfgStatus), preferredRegion: user.preferredRegion },
+  });
+});
 
 export default {
   getProfile,
@@ -851,6 +897,8 @@ export default {
   getSuggestedUsers,
   getCreators,
   getCreatorAnalytics,
+  getPresence,
+  updatePresence,
   getUserAchievements,
   getUserCommunities,
   getUserActivity,

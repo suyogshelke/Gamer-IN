@@ -6,17 +6,24 @@ const MediaViewerContext = createContext(null);
 
 /**
  * Global provider for the Telegram Desktop-inspired adaptive media Play Box
- * and unified Share-to-Chat modal. Callable from Feeds, Explore, Clips, Profile,
- * PostDetails, and Chats.
+ * (with Reels Next/Prev Playlist navigation) and unified Share-to-Chat modal.
  */
 export function MediaViewerProvider({ children }) {
-  const [viewerState, setViewerState] = useState(null); // { post, index, startTime, onBookmarkSync }
+  const [viewerState, setViewerState] = useState(null); // { post, index, startTime, playlist, onBookmarkSync }
   const [sharePost, setSharePost] = useState(null);
 
-  const openMedia = useCallback(({ post, index = 0, startTime = 0, onBookmarkSync } = {}) => {
+  const openMedia = useCallback(({ post, index = 0, startTime = 0, playlist = null, onBookmarkSync } = {}) => {
     if (!post) return;
     setSharePost(null);
-    setViewerState({ post, index, startTime, onBookmarkSync });
+    const validPlaylist = Array.isArray(playlist)
+      ? playlist.filter((p) => p && Array.isArray(p.media) && p.media.length > 0)
+      : null;
+    setViewerState({ post, index, startTime, playlist: validPlaylist, onBookmarkSync });
+  }, []);
+
+  const selectPlaylistPost = useCallback((nextPost) => {
+    if (!nextPost) return;
+    setViewerState((prev) => (prev ? { ...prev, post: nextPost, index: 0, startTime: 0 } : null));
   }, []);
 
   const closeMedia = useCallback(() => setViewerState(null), []);
@@ -33,9 +40,12 @@ export function MediaViewerProvider({ children }) {
       {children}
       {viewerState && (
         <MediaPlayModal
+          key={viewerState.post?._id || viewerState.post?.media?.[0]?.url}
           post={viewerState.post}
           initialIndex={viewerState.index}
           startTime={viewerState.startTime}
+          playlist={viewerState.playlist || []}
+          onSelectPlaylistPost={selectPlaylistPost}
           onClose={closeMedia}
           onBookmarkSync={viewerState.onBookmarkSync}
         />

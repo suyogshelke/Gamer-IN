@@ -5,6 +5,26 @@ import { User, Squad, Conversation } from '../models/index.js';
 import { verifyToken } from '../utils/token.js';
 
 let io = null;
+// Map<userId, Set<socketId>> for real-time online presence tracking across devices.
+const onlineSockets = new Map();
+
+export function isUserOnline(userId) {
+  if (!userId) return false;
+  const set = onlineSockets.get(String(userId));
+  return Boolean(set && set.size > 0);
+}
+
+export function getOnlineUserIds(candidateIds = []) {
+  if (!Array.isArray(candidateIds) || !candidateIds.length) {
+    return [...onlineSockets.keys()];
+  }
+  const result = [];
+  for (const id of candidateIds) {
+    const key = String(id);
+    if (isUserOnline(key)) result.push(key);
+  }
+  return result;
+}
 
 function isOriginAllowed(origin, hostHeader) {
   if (!origin) return true;
@@ -28,7 +48,6 @@ export function initSocketServer(httpServer) {
     cors: {
       origin(origin, callback) {
         if (isOriginAllowed(origin, '')) return callback(null, true);
-        // Allow localhost dev proxy origins cleanly
         try {
           const u = new URL(origin);
           if (u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
@@ -54,7 +73,7 @@ export function initSocketServer(httpServer) {
       if (payload.scope === 'owner') return next(new Error('Owner tokens cannot join user sockets'));
 
       const user = await User.findById(payload.sub)
-        .select('tokenVersion isSuspended onboardingCompleted')
+        .select('tokenVersion isSuspended onboardingCompleted lfgStatus')
         .lean();
       if (!user) return next(new Error('User not found'));
       if (user.isSuspended) return next(new Error('Account suspended'));
@@ -64,6 +83,7 @@ export function initSocketServer(httpServer) {
       }
 
       socket.userId = String(user._id);
+      socket.lfgStatus = Boolean(user.lfgStatus);
       next();
     } catch {
       next(new Error('Invalid authentication token'));
@@ -71,7 +91,31 @@ export function initSocketServer(httpServer) {
   });
 
   io.on('connection', (socket) => {
-    socket.join(`user:${socket.userId}`);
+    const uid = socket.userId;
+    socket.join(`user:${uid}`);
+
+    let userSockets = onlineSockets.get(uid);
+    const wasOffline = !userSockets || userSockets.size === 0;
+    if (!userSockets) {
+      userSockets = new Set();
+      onlineSockets.set(uid, userSockets);
+    }
+    userSockets.add(socket.id);
+
+    if (wasOffline) {
+      io.emit('presence:update', { userId: uid, online: true, lfg: Boolean(socket.lfgStatus) });
+    }
+
+    socket.on('disconnect', () => {
+      const set = onlineSockets.get(uid);
+      if (set) {
+        set.delete(socket.id);
+        if (set.size === 0) {
+          onlineSockets.delete(uid);
+          io.emit('presence:update', { userId: uid, online: false, lfg: false });
+        }
+      }
+    });
 
     socket.on('squad:join_room', async (squadId, ack) => {
       try {
@@ -82,8 +126,8 @@ export function initSocketServer(httpServer) {
         if (!squad) return ack?.({ ok: false, message: 'Squad not found' });
 
         const isMember =
-          String(squad.creator) === socket.userId ||
-          (squad.currentPlayers || []).some((id) => String(id) === socket.userId);
+          String(squad.creator) === uid ||
+          (squad.currentPlayers || []).some((id) => String(id) === uid);
         if (!isMember) return ack?.({ ok: false, message: 'Join the squad to access lobby chat' });
 
         socket.join(`squad:${squadId}`);
@@ -104,7 +148,7 @@ export function initSocketServer(httpServer) {
         }
         const conv = await Conversation.findById(conversationId).select('participants').lean();
         if (!conv) return ack?.({ ok: false, message: 'Conversation not found' });
-        const isMember = (conv.participants || []).some((id) => String(id) === socket.userId);
+        const isMember = (conv.participants || []).some((id) => String(id) === uid);
         if (!isMember) return ack?.({ ok: false, message: 'Not authorized for this chat' });
 
         socket.join(`dm:${conversationId}`);
@@ -122,13 +166,17 @@ export function initSocketServer(httpServer) {
       if (!conversationId || !socket.rooms.has(`dm:${conversationId}`)) return;
       socket.to(`dm:${conversationId}`).emit('dm:typing', {
         conversationId,
-        userId: socket.userId,
+        userId: uid,
         isTyping: Boolean(isTyping),
       });
     });
   });
 
   return io;
+}
+
+export function emitGlobal(event, payload) {
+  if (io && event) io.emit(event, payload);
 }
 
 export function emitToUser(userId, event, payload) {
@@ -143,5 +191,12 @@ export function emitToConversation(conversationId, event, payload) {
   if (io && conversationId) io.to(`dm:${String(conversationId)}`).emit(event, payload);
 }
 
-export default { initSocketServer, emitToUser, emitToSquad, emitToConversation };
-
+export default {
+  initSocketServer,
+  isUserOnline,
+  getOnlineUserIds,
+  emitGlobal,
+  emitToUser,
+  emitToSquad,
+  emitToConversation,
+};

@@ -2,11 +2,14 @@ import mongoose from 'mongoose';
 import { Squad, SquadMessage, Game, Follow, User, USER_CARD_FIELDS } from '../models/index.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
-import { PLATFORMS, SQUAD_VISIBILITY } from '../utils/constants.js';
+import { PLATFORMS, SQUAD_VISIBILITY, SQUAD_REGIONS, SQUAD_RANK_TIERS, SQUAD_ROLES } from '../utils/constants.js';
 import { sanitizeExternalUrl } from '../utils/text.js';
 import { notify } from '../services/notificationService.js';
 import { getSafetySets, isBlockedBetween } from '../services/safetyService.js';
-import { emitToSquad, emitToUser } from '../services/socketService.js';
+import { emitToSquad, emitToUser, isUserOnline } from '../services/socketService.js';
+import { processUploadedPostMedia } from '../services/mediaService.js';
+import { removeUploads } from '../utils/files.js';
+import { toggleMessageReaction } from '../utils/reactions.js';
 
 const SQUAD_POPULATE = [
   { path: 'creator', select: USER_CARD_FIELDS },
@@ -116,7 +119,12 @@ function decorateSquad(squad, viewerId, graph) {
 
   return {
     ...rest,
+    creator: squad.creator?._id ? { ...squad.creator, isOnline: isUserOnline(squad.creator._id) } : squad.creator,
+    currentPlayers: players.map((p) => (p?._id ? { ...p, isOnline: isUserOnline(p._id) } : p)),
     ...(inSquad ? { partyCode: partyCode || '', voiceLink: voiceLink || '' } : {}),
+    region: squad.region || 'Any Region',
+    minRank: squad.minRank || 'Any Rank',
+    rolesNeeded: Array.isArray(squad.rolesNeeded) ? squad.rolesNeeded : [],
     readyPlayers: readyIds,
     readyCount: players.filter((p) => readySet.has(String(p._id || p))).length,
     isReady: Boolean(viewer && readySet.has(viewer)),
@@ -191,6 +199,9 @@ async function broadcastSquadUpdate(squadId) {
       readyPlayers: readyIds,
       readyCount: players.filter((p) => readySet.has(String(p._id || p))).length,
       visibility: populated.visibility || 'public',
+      region: populated.region || 'Any Region',
+      minRank: populated.minRank || 'Any Rank',
+      rolesNeeded: Array.isArray(populated.rolesNeeded) ? populated.rolesNeeded : [],
       status: populated.status,
       expiresAt: populated.expiresAt,
     },
@@ -206,12 +217,15 @@ async function broadcastSquadUpdate(squadId) {
 export const getSquads = asyncHandler(async (req, res) => {
   await expireStaleSquads();
 
-  const { game, platform, status, scope = 'all' } = req.query;
+  const { game, platform, status, region, minRank, role, quickMatch, scope = 'all' } = req.query;
   const now = new Date();
 
   const query = {};
   if (game && mongoose.isValidObjectId(game)) query.game = game;
   if (platform && PLATFORMS.includes(platform)) query.platform = platform;
+  if (region && SQUAD_REGIONS.includes(region) && region !== 'Any Region') query.region = region;
+  if (minRank && SQUAD_RANK_TIERS.includes(minRank) && minRank !== 'Any Rank') query.minRank = minRank;
+  if (role && SQUAD_ROLES.includes(role)) query.rolesNeeded = role;
   if (status && ['open', 'full', 'closed'].includes(status)) {
     query.status = status;
     if (status !== 'closed') query.expiresAt = { $gt: now };
@@ -220,10 +234,13 @@ export const getSquads = asyncHandler(async (req, res) => {
     query.expiresAt = { $gt: now };
   }
 
-  const [rawSquads, graph, safety] = await Promise.all([
+  const [rawSquads, graph, safety, viewerDoc] = await Promise.all([
     Squad.find(query).populate(SQUAD_POPULATE).sort({ createdAt: -1 }).limit(80).lean(),
     getSocialGraph(req.userId),
     getSafetySets(req.userId),
+    quickMatch === 'true' && req.userId
+      ? User.findById(req.userId).select('preferredRegion platforms gamingRanks favoriteGames').lean()
+      : Promise.resolve(null),
   ]);
 
   const visible = rawSquads
@@ -268,8 +285,36 @@ export const getSquads = asyncHandler(async (req, res) => {
     mine: req.userId ? visible.filter((s) => matchesScope(s, 'mine')).length : 0,
   };
 
-  const items = visible.filter((s) => matchesScope(s, scope)).slice(0, 50);
-  res.json({ success: true, data: { items, counts } });
+  let items = visible.filter((s) => matchesScope(s, scope));
+
+  if (quickMatch === 'true' && viewerDoc) {
+    const vRegion = viewerDoc.preferredRegion || 'Any Region';
+    const vPlats = new Set(viewerDoc.platforms || []);
+    const vGames = new Set((viewerDoc.favoriteGames || []).map(String));
+    const vRankText = (viewerDoc.gamingRanks || []).map((r) => String(r.rank || '').toLowerCase());
+
+    items = items
+      .filter((s) => {
+        if (s.status !== 'open') return false;
+        if (vRegion !== 'Any Region' && s.region !== 'Any Region' && s.region !== vRegion) return false;
+        return true;
+      })
+      .map((s) => {
+        let matchScore = 0;
+        if (vRegion !== 'Any Region' && s.region === vRegion) matchScore += 5;
+        if (vPlats.has(s.platform)) matchScore += 3;
+        if (s.game?._id && vGames.has(String(s.game._id))) matchScore += 3;
+        if (s.minRank && s.minRank !== 'Any Rank') {
+          const base = s.minRank.replace('+', '').toLowerCase();
+          if (vRankText.some((rk) => rk.includes(base))) matchScore += 4;
+        }
+        matchScore += (s.friendsInSquadCount || 0) * 2;
+        return { ...s, matchScore };
+      })
+      .sort((a, b) => b.matchScore - a.matchScore || new Date(b.createdAt) - new Date(a.createdAt));
+  }
+
+  res.json({ success: true, data: { items: items.slice(0, 50), counts } });
 });
 
 /** GET /api/squads/:id */
@@ -338,7 +383,7 @@ export const getConnections = asyncHandler(async (req, res) => {
 
   const all = [...byId.values()].map(({ user, isFollowing, isFollower }) => {
     const relation = isFollowing && isFollower ? 'friend' : isFollowing ? 'following' : 'follower';
-    return { ...user, relation, isFollowing, isFollower };
+    return { ...user, isOnline: isUserOnline(user._id), relation, isFollowing, isFollower };
   });
 
   const order = { friend: 0, following: 1, follower: 2 };
@@ -364,6 +409,9 @@ export const createSquad = asyncHandler(async (req, res) => {
     micRequired,
     maxPlayers,
     visibility = 'public',
+    region = 'Any Region',
+    minRank = 'Any Rank',
+    rolesNeeded = [],
     invitedUsers,
     partyCode = '',
     voiceLink = '',
@@ -373,6 +421,11 @@ export const createSquad = asyncHandler(async (req, res) => {
   if (!mongoose.isValidObjectId(game)) throw ApiError.badRequest('Select a valid game');
   if (!PLATFORMS.includes(platform)) throw ApiError.badRequest('Select a valid platform');
   if (!SQUAD_VISIBILITY.includes(visibility)) throw ApiError.badRequest('Invalid visibility setting');
+  const cleanRegion = SQUAD_REGIONS.includes(region) ? region : 'Any Region';
+  const cleanMinRank = SQUAD_RANK_TIERS.includes(minRank) ? minRank : 'Any Rank';
+  const cleanRoles = Array.isArray(rolesNeeded)
+    ? [...new Set(rolesNeeded.filter((r) => SQUAD_ROLES.includes(r)))].slice(0, 5)
+    : [];
 
   const cleanDesc = String(description || '').trim();
   if (!cleanDesc) throw ApiError.badRequest('Describe what your squad is playing');
@@ -408,6 +461,9 @@ export const createSquad = asyncHandler(async (req, res) => {
     micRequired: Boolean(micRequired),
     maxPlayers: size,
     visibility,
+    region: cleanRegion,
+    minRank: cleanMinRank,
+    rolesNeeded: cleanRoles,
     invitedUsers: validInvitees,
     currentPlayers: [req.userId],
     readyPlayers: [req.userId],
@@ -445,7 +501,13 @@ export const updateSquadLobby = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('Closed squads cannot be edited');
   }
 
-  const { partyCode, voiceLink, description, status, extendHours } = req.body;
+  const { partyCode, voiceLink, description, status, extendHours, region, minRank, rolesNeeded } = req.body;
+
+  if (region !== undefined && SQUAD_REGIONS.includes(region)) squad.region = region;
+  if (minRank !== undefined && SQUAD_RANK_TIERS.includes(minRank)) squad.minRank = minRank;
+  if (Array.isArray(rolesNeeded)) {
+    squad.rolesNeeded = [...new Set(rolesNeeded.filter((r) => SQUAD_ROLES.includes(r)))].slice(0, 5);
+  }
 
   if (partyCode !== undefined) {
     const clean = String(partyCode || '').trim();
@@ -752,7 +814,14 @@ export const getSquadMessages = asyncHandler(async (req, res) => {
   const messages = await SquadMessage.find({ squad: squad._id })
     .sort({ createdAt: -1 })
     .limit(limit)
-    .populate({ path: 'sender', select: USER_CARD_FIELDS })
+    .populate([
+      { path: 'sender', select: USER_CARD_FIELDS },
+      {
+        path: 'replyTo',
+        select: 'content type sender attachments createdAt',
+        populate: { path: 'sender', select: USER_CARD_FIELDS },
+      },
+    ])
     .lean();
 
   res.json({ success: true, data: { items: messages.reverse() } });
@@ -760,38 +829,100 @@ export const getSquadMessages = asyncHandler(async (req, res) => {
 
 /** POST /api/squads/:id/messages - restricted strictly to joined members. */
 export const postSquadMessage = asyncHandler(async (req, res) => {
-  await expireStaleSquads();
-  if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid squad id');
-  const squad = await Squad.findById(req.params.id).select('creator currentPlayers status').lean();
+  const cleanup = async (media = []) => {
+    const urls = (media.length ? media : (req.files || []).map((f) => `/uploads/posts/${f.filename}`))
+      .flatMap((m) => (typeof m === 'string' ? [m] : [m.url, m.thumbnail]));
+    if (urls.length) await removeUploads(urls);
+  };
+
+  let attachments = [];
+  try {
+    await expireStaleSquads();
+    if (!mongoose.isValidObjectId(req.params.id)) throw ApiError.badRequest('Invalid squad id');
+    const squad = await Squad.findById(req.params.id).select('creator currentPlayers status').lean();
+    if (!squad) throw ApiError.notFound('Squad not found');
+    if (squad.status === 'closed') throw ApiError.badRequest('This squad lobby is closed');
+
+    const viewer = String(req.userId);
+    const isMember =
+      String(squad.creator) === viewer || (squad.currentPlayers || []).some((id) => String(id) === viewer);
+    if (!isMember) {
+      throw ApiError.forbidden('Join this squad to send lobby messages');
+    }
+
+    const content = String(req.body?.content || '').trim();
+    if (content.length > 1000) throw ApiError.badRequest('Message must be 1000 characters or fewer');
+
+    let validReplyTo = null;
+    if (req.body?.replyToId) {
+      if (!mongoose.isValidObjectId(req.body.replyToId)) throw ApiError.badRequest('Invalid reply message id');
+      const replyTarget = await SquadMessage.findOne({ _id: req.body.replyToId, squad: squad._id })
+        .select('_id')
+        .lean();
+      if (!replyTarget) throw ApiError.notFound('Replied message was not found in this lobby');
+      validReplyTo = replyTarget._id;
+    }
+
+    attachments = await processUploadedPostMedia(req.files || []);
+    if (!content && attachments.length === 0) {
+      throw ApiError.badRequest('Enter a message or attach media');
+    }
+
+    const created = await SquadMessage.create({
+      squad: squad._id,
+      sender: req.userId,
+      type: 'text',
+      content,
+      attachments,
+      replyTo: validReplyTo,
+    });
+
+    const populated = await SquadMessage.findById(created._id)
+      .populate([
+        { path: 'sender', select: USER_CARD_FIELDS },
+        {
+          path: 'replyTo',
+          select: 'content type sender attachments createdAt',
+          populate: { path: 'sender', select: USER_CARD_FIELDS },
+        },
+      ])
+      .lean();
+
+    emitToSquad(squad._id, 'squad:message', {
+      squadId: String(squad._id),
+      message: populated,
+    });
+
+    res.status(201).json({ success: true, data: { message: populated } });
+  } catch (err) {
+    await cleanup(attachments);
+    throw err;
+  }
+});
+
+/** POST /api/squads/:id/messages/:messageId/react */
+export const reactToSquadMessage = asyncHandler(async (req, res) => {
+  const { id, messageId } = req.params;
+  if (!mongoose.isValidObjectId(id) || !mongoose.isValidObjectId(messageId)) {
+    throw ApiError.badRequest('Invalid squad or message id');
+  }
+  const squad = await Squad.findById(id).select('creator currentPlayers').lean();
   if (!squad) throw ApiError.notFound('Squad not found');
-  if (squad.status === 'closed') throw ApiError.badRequest('This squad lobby is closed');
 
   const viewer = String(req.userId);
   const isMember =
-    String(squad.creator) === viewer || (squad.currentPlayers || []).some((id) => String(id) === viewer);
-  if (!isMember) {
-    throw ApiError.forbidden('Join this squad to send lobby messages');
-  }
+    String(squad.creator) === viewer || (squad.currentPlayers || []).some((p) => String(p) === viewer);
+  if (!isMember) throw ApiError.forbidden('Join this squad to react to lobby messages');
 
-  const content = String(req.body.content || '').trim();
-  if (!content) throw ApiError.badRequest('Message cannot be empty');
-  if (content.length > 1000) throw ApiError.badRequest('Message must be 1000 characters or fewer');
+  const msg = await SquadMessage.findOne({ _id: messageId, squad: squad._id });
+  if (!msg) throw ApiError.notFound('Message not found');
 
-  const created = await SquadMessage.create({
-    squad: squad._id,
-    sender: req.userId,
-    type: 'text',
-    content,
-  });
-
-  const populated = await SquadMessage.findById(created._id)
-    .populate({ path: 'sender', select: USER_CARD_FIELDS })
-    .lean();
-
-  emitToSquad(squad._id, 'squad:message', {
+  const reactions = await toggleMessageReaction(msg, req.userId, req.body?.emoji);
+  emitToSquad(squad._id, 'squad:reaction', {
     squadId: String(squad._id),
-    message: populated,
+    messageId: String(msg._id),
+    reactions,
   });
 
-  res.status(201).json({ success: true, data: { message: populated } });
+  res.json({ success: true, data: { messageId: String(msg._id), reactions } });
 });

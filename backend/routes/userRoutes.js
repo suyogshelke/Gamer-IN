@@ -21,9 +21,11 @@ const profileRules = [
 // --- Discovery (literal paths must be declared before /:username) ---------
 router.get('/suggested', optionalAuth, users.getSuggestedUsers);
 router.get('/creators', optionalAuth, users.getCreators);
+router.get('/presence', optionalAuth, users.getPresence);
 
 // --- The signed-in user's own profile ------------------------------------
 router.put('/me', protect, profileRules, validate, users.updateProfile);
+router.put('/me/presence', protect, users.updatePresence);
 router.put('/me/avatar', protect, uploadAvatar, validateUploadedMedia('avatars'), users.updateAvatar);
 router.put('/me/banner', protect, uploadBanner, validateUploadedMedia('banners'), users.updateBanner);
 router.get('/me/bookmarks', protect, users.getMySavedPosts);

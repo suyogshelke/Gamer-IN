@@ -49,7 +49,7 @@ function PostsSection({ username, isSelf, onCountRefresh }) {
     >
       <div className="col gap-16">
         {items.map((p) => (
-          <PostCard key={p._id} post={p} onDelete={onDelete} />
+          <PostCard key={p._id} post={p} playlist={items} onDelete={onDelete} />
         ))}
       </div>
       {hasMore && (

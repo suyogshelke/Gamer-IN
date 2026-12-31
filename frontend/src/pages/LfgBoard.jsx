@@ -10,8 +10,14 @@ import { RailFooter } from '../components/RailWidgets.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { squadsApi, gamesApi } from '../services/endpoints.js';
-import { PLATFORMS, SQUAD_DURATIONS } from '../utils/constants.js';
+import { squadsApi, gamesApi, usersApi } from '../services/endpoints.js';
+import {
+  PLATFORMS,
+  SQUAD_DURATIONS,
+  SQUAD_REGIONS,
+  SQUAD_RANK_TIERS,
+  SQUAD_ROLES,
+} from '../utils/constants.js';
 import { timeAgo } from '../utils/format.js';
 
 function formatTimeLeft(expiresAt) {
@@ -238,8 +244,8 @@ function ConnectionsRail({ connections, openOwnSquad, onQuickInvite, onSquadUpWi
 }
 
 export default function LfgBoard() {
-  const { user, isAuthed } = useAuth();
-  const { socket } = useSocket();
+  const { user, isAuthed, patchUser } = useAuth();
+  const { socket, seedPresence } = useSocket();
   const toast = useToast();
 
   const [squads, setSquads] = useState([]);
@@ -254,12 +260,19 @@ export default function LfgBoard() {
   const [scope, setScope] = useState('all');
   const [filterGame, setFilterGame] = useState('');
   const [filterPlatform, setFilterPlatform] = useState('');
+  const [filterRegion, setFilterRegion] = useState('');
+  const [filterMinRank, setFilterMinRank] = useState('');
+  const [filterRole, setFilterRole] = useState('');
+  const [quickMatch, setQuickMatch] = useState(false);
 
   // Create squad form
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [game, setGame] = useState('');
   const [platform, setPlatform] = useState('PC');
+  const [region, setRegion] = useState(() => user?.preferredRegion || 'Any Region');
+  const [minRank, setMinRank] = useState('Any Rank');
+  const [rolesNeeded, setRolesNeeded] = useState([]);
   const [description, setDescription] = useState('');
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [visibility, setVisibility] = useState('public');
@@ -318,17 +331,22 @@ export default function LfgBoard() {
       if (scope && scope !== 'all') params.scope = scope;
       if (filterGame) params.game = filterGame;
       if (filterPlatform) params.platform = filterPlatform;
+      if (filterRegion) params.region = filterRegion;
+      if (filterMinRank) params.minRank = filterMinRank;
+      if (filterRole) params.role = filterRole;
+      if (quickMatch && isAuthed) params.quickMatch = 'true';
 
       const res = await squadsApi.list(params);
       const items = Array.isArray(res) ? res : res?.items || [];
       setSquads(items);
+      seedPresence?.(items.flatMap((s) => [s.creator, ...(s.currentPlayers || [])].filter(Boolean)));
       if (res?.counts) setCounts(res.counts);
     } catch (err) {
       setError(err.message || 'Failed to load squads');
     } finally {
       setLoading(false);
     }
-  }, [scope, filterGame, filterPlatform]);
+  }, [scope, filterGame, filterPlatform, filterRegion, filterMinRank, filterRole, quickMatch, isAuthed, seedPresence]);
 
   useEffect(() => {
     loadGames();
@@ -369,6 +387,22 @@ export default function LfgBoard() {
     );
   };
 
+  const toggleRolePick = (r) => {
+    setRolesNeeded((prev) => (prev.includes(r) ? prev.filter((x) => x !== r) : prev.length < 5 ? [...prev, r] : prev));
+  };
+
+  const toggleMyLfgStatus = async () => {
+    if (!isAuthed) return;
+    const next = !user?.lfgStatus;
+    try {
+      const res = await usersApi.updatePresence({ lfgStatus: next });
+      patchUser({ lfgStatus: Boolean(res?.lfgStatus) });
+      toast.info(next ? 'You are now marked Looking for Squad' : 'Looking for Squad badge turned off');
+    } catch (err) {
+      toast.error(err.message || 'Could not update status');
+    }
+  };
+
   const handleCreate = async (e) => {
     e.preventDefault();
     if (!isAuthed) return toast.error('Sign in to create a squad');
@@ -380,6 +414,9 @@ export default function LfgBoard() {
       await squadsApi.create({
         game,
         platform,
+        region,
+        minRank,
+        rolesNeeded,
         description: description.trim(),
         maxPlayers: Number(maxPlayers) || 4,
         micRequired,
@@ -397,6 +434,7 @@ export default function LfgBoard() {
       setDescription('');
       setPartyCode('');
       setVoiceLink('');
+      setRolesNeeded([]);
       setSelectedInvitees([]);
       setShowForm(false);
       fetchSquads();
@@ -645,6 +683,41 @@ export default function LfgBoard() {
                   ))}
                 </select>
               </div>
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="label">Server / Region</label>
+                <select className="select" value={region} onChange={(e) => setRegion(e.target.value)}>
+                  {SQUAD_REGIONS.map((r) => (
+                    <option key={r} value={r}>{r}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="label">Minimum Rank</label>
+                <select className="select" value={minRank} onChange={(e) => setMinRank(e.target.value)}>
+                  {SQUAD_RANK_TIERS.map((rk) => (
+                    <option key={rk} value={rk}>{rk}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="field mt-12" style={{ marginBottom: 0 }}>
+              <label className="label">Roles Needed ({rolesNeeded.length} / 5)</label>
+              <div className="row gap-6 wrap">
+                {SQUAD_ROLES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    className={`chip ${rolesNeeded.includes(r) ? 'chip-accent' : ''}`}
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => toggleRolePick(r)}
+                  >
+                    {r}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid-2 mt-12" style={{ gap: 12 }}>
@@ -753,15 +826,71 @@ export default function LfgBoard() {
       )}
 
       <div className="filter-bar" style={{ alignItems: 'center' }}>
+        {isAuthed && (
+          <button
+            type="button"
+            className={`chip ${quickMatch ? 'chip-accent' : ''}`}
+            onClick={() => setQuickMatch((v) => !v)}
+            title="Match lobbies using your server region, platforms, and linked ranks"
+          >
+            <Icon name="sparkles" size={13} /> Quick-Match Me
+          </button>
+        )}
+        {isAuthed && (
+          <button
+            type="button"
+            className={`chip ${user?.lfgStatus ? 'chip-accent' : ''}`}
+            onClick={toggleMyLfgStatus}
+            title="Show Looking for Squad indicator on your avatar"
+          >
+            <Icon name="squad" size={13} /> {user?.lfgStatus ? 'LFG: ON' : 'Set LFG'}
+          </button>
+        )}
         <select
           className="select"
-          style={{ width: 'auto', minWidth: 190, padding: '8px 12px', fontSize: 13 }}
+          style={{ width: 'auto', minWidth: 165, padding: '8px 12px', fontSize: 13 }}
           value={filterGame}
           onChange={(e) => setFilterGame(e.target.value)}
         >
           <option value="">All games</option>
           {games.map((g) => (
             <option key={g._id} value={g._id}>{g.title}</option>
+          ))}
+        </select>
+
+        <select
+          className="select"
+          style={{ width: 'auto', padding: '8px 12px', fontSize: 13 }}
+          value={filterRegion}
+          onChange={(e) => setFilterRegion(e.target.value)}
+        >
+          <option value="">All regions</option>
+          {SQUAD_REGIONS.filter((r) => r !== 'Any Region').map((r) => (
+            <option key={r} value={r}>{r}</option>
+          ))}
+        </select>
+
+        <select
+          className="select"
+          style={{ width: 'auto', padding: '8px 12px', fontSize: 13 }}
+          value={filterMinRank}
+          onChange={(e) => setFilterMinRank(e.target.value)}
+        >
+          <option value="">Any rank</option>
+          {SQUAD_RANK_TIERS.filter((rk) => rk !== 'Any Rank').map((rk) => (
+            <option key={rk} value={rk}>{rk}</option>
+          ))}
+        </select>
+
+        <select
+          className="select"
+          style={{ width: 'auto', padding: '8px 12px', fontSize: 13 }}
+          value={filterRole}
+          onChange={(e) => setFilterRole(e.target.value)}
+        >
+          <option value="">Any role</option>
+          {SQUAD_ROLES.map((r) => (
+            <option key={r} value={r}>{r}</option>
           ))}
         </select>
 
@@ -827,6 +956,15 @@ export default function LfgBoard() {
                       <Icon name="gamepad" size={14} /> {squad.game?.shortName || squad.game?.title || 'Unknown Game'}
                     </Link>
                     <span className="chip"><PlatformIcon platform={squad.platform} size={13} /> {squad.platform}</span>
+                    {squad.region && squad.region !== 'Any Region' && (
+                      <span className="chip"><Icon name="globe" size={12} /> {squad.region}</span>
+                    )}
+                    {squad.minRank && squad.minRank !== 'Any Rank' && (
+                      <span className="chip chip-accent"><Icon name="crown" size={12} /> {squad.minRank}</span>
+                    )}
+                    {squad.rolesNeeded?.map((r) => (
+                      <span key={r} className="chip" style={{ fontSize: 11.5 }}>{r}</span>
+                    ))}
                     <span className="chip"><Icon name={vis.icon} size={13} /> {vis.text}</span>
                     {squad.micRequired && <span className="chip"><Icon name="mic" size={13} /> Mic Req</span>}
                     {formatTimeLeft(squad.expiresAt) && (

@@ -271,7 +271,7 @@ export default function ProfileView({ username, onEdit }) {
             {tab === 'posts' && (
               <Loadable loading={posts.loading} error={posts.error} onRetry={posts.reload} isEmpty={!posts.items.length} emptyIcon="edit" emptyTitle={isSelf ? "You haven't posted yet" : 'No posts yet'}>
                 <div className="col gap-16">
-                  {posts.items.map((p) => <PostCard key={p._id} post={p} onDelete={onDelete} />)}
+                  {posts.items.map((p) => <PostCard key={p._id} post={p} playlist={posts.items} onDelete={onDelete} />)}
                 </div>
                 {posts.hasMore && (
                   <button className="btn btn-outline btn-block mt-16" onClick={posts.loadMore} disabled={posts.loadingMore}>

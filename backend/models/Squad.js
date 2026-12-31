@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { PLATFORMS, SQUAD_VISIBILITY } from '../utils/constants.js';
+import { PLATFORMS, SQUAD_VISIBILITY, SQUAD_REGIONS, SQUAD_RANK_TIERS, SQUAD_ROLES } from '../utils/constants.js';
 
 const { Schema, model } = mongoose;
 
@@ -21,6 +21,9 @@ const squadSchema = new Schema(
     /** Optional Discord / voice link visible strictly to joined lobby members. */
     voiceLink: { type: String, trim: true, maxlength: 300, default: '' },
     visibility: { type: String, enum: SQUAD_VISIBILITY, default: 'public' },
+    region: { type: String, enum: SQUAD_REGIONS, default: 'Any Region' },
+    minRank: { type: String, enum: SQUAD_RANK_TIERS, default: 'Any Rank' },
+    rolesNeeded: [{ type: String, enum: SQUAD_ROLES }],
     status: { type: String, enum: ['open', 'full', 'closed'], default: 'open', index: true },
     expiresAt: {
       type: Date,
@@ -36,6 +39,7 @@ squadSchema.index({ status: 1, expiresAt: 1, createdAt: -1 });
 squadSchema.index({ creator: 1, status: 1 });
 squadSchema.index({ game: 1, status: 1 });
 squadSchema.index({ invitedUsers: 1, status: 1 });
+squadSchema.index({ region: 1, minRank: 1, status: 1 });
 
 const Squad = model('Squad', squadSchema);
 export default Squad;

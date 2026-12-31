@@ -14,6 +14,7 @@ export const authApi = {
   providers: () => api.get('/auth/providers'),
   register: (payload) => api.post('/auth/register', payload),
   login: (payload) => api.post('/auth/login', payload),
+  login2fa: (payload) => api.post('/auth/login/2fa', payload),
   googleUrl: (origin) => api.get('/auth/google/url', { params: { origin } }),
   googleExchange: (code) => api.post('/auth/google/exchange', { code }),
   googleToken: (idToken) => api.post('/auth/google', { idToken }),
@@ -22,6 +23,10 @@ export const authApi = {
   sendEmailVerifyOtp: (payload) => api.post('/auth/verify/email/send', payload),
   confirmEmailVerifyOtp: (payload) => api.post('/auth/verify/email/confirm', payload),
   logout: () => api.post('/auth/logout'),
+  logoutAll: (payload) => api.post('/auth/logout-all', payload),
+  setup2fa: () => api.post('/auth/2fa/setup'),
+  enable2fa: (payload) => api.post('/auth/2fa/verify', payload),
+  disable2fa: (payload) => api.post('/auth/2fa/disable', payload),
   me: () => api.get('/auth/me'),
   changePassword: (payload) => api.put('/auth/password', payload),
   checkUsername: (username) => api.get('/auth/check-username', { params: { username } }),
@@ -40,6 +45,8 @@ export const usersApi = {
   activity: (username, params) => api.get(`/users/${username}/activity`, { params }),
   suggested: (params) => api.get('/users/suggested', { params }),
   creators: (params) => api.get('/users/creators', { params }),
+  presence: (ids) => api.get('/users/presence', { params: { ids: (ids || []).join(',') } }),
+  updatePresence: (payload) => api.put('/users/me/presence', payload),
 
   updateProfile: (payload) => api.put('/users/me', payload),
   updateAvatar: (formData) => api.put('/users/me/avatar', formData),
@@ -73,7 +80,8 @@ export const postsApi = {
   feed: (params) => api.get('/posts/feed', { params }),
   list: (params) => api.get('/posts', { params }),
   get: (id) => api.get(`/posts/${id}`),
-  create: (formData) => api.post('/posts', formData),
+  create: (formData, onUploadProgress) => api.post('/posts', formData, { onUploadProgress }),
+  votePoll: (id, optionIndex) => api.post(`/posts/${id}/vote`, { optionIndex }),
   update: (id, payload) => api.put(`/posts/${id}`, payload),
   remove: (id) => api.delete(`/posts/${id}`),
   like: (id) => api.post(`/posts/${id}/like`),
@@ -167,7 +175,8 @@ export const squadsApi = {
   leave: (id) => api.post(`/squads/${id}/leave`),
   close: (id) => api.delete(`/squads/${id}`),
   messages: (id, params) => api.get(`/squads/${id}/messages`, { params }),
-  sendMessage: (id, payload) => api.post(`/squads/${id}/messages`, payload),
+  sendMessage: (id, payload, onUploadProgress) => api.post(`/squads/${id}/messages`, payload, { onUploadProgress }),
+  reactMessage: (id, messageId, emoji) => api.post(`/squads/${id}/messages/${messageId}/react`, { emoji }),
 };
 
 // --- Direct Messages / Chats -----------------------------------------------
@@ -177,6 +186,7 @@ export const chatsApi = {
   unreadCount: () => api.get('/chats/unread-count'),
   openWith: (userId) => api.post(`/chats/with/${userId}`),
   messages: (conversationId, params) => api.get(`/chats/${conversationId}/messages`, { params }),
-  send: (conversationId, payload) => api.post(`/chats/${conversationId}/messages`, payload),
+  send: (conversationId, payload, onUploadProgress) => api.post(`/chats/${conversationId}/messages`, payload, { onUploadProgress }),
+  reactMessage: (conversationId, messageId, emoji) => api.post(`/chats/${conversationId}/messages/${messageId}/react`, { emoji }),
   markRead: (conversationId) => api.put(`/chats/${conversationId}/read`),
 };

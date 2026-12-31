@@ -1,5 +1,5 @@
 import ApiError from '../utils/ApiError.js';
-import { Follow, Like, Bookmark, CommunityMember } from '../models/index.js';
+import { Follow, Like, Bookmark, CommunityMember, PollVote } from '../models/index.js';
 import { isBlockedBetween } from './safetyService.js';
 import { USER_CARD_FIELDS } from '../models/User.js';
 import { GAME_CARD_FIELDS } from '../models/Game.js';
@@ -58,17 +58,22 @@ export async function decoratePosts(posts, viewerId) {
 
   let likedSet = new Set();
   let savedSet = new Set();
+  let pollVoteMap = new Map();
   if (viewerId) {
-    const [likes, saves] = await Promise.all([
+    const [likes, saves, pollVotes] = await Promise.all([
       Like.find({ user: viewerId, targetType: 'Post', target: { $in: ids } })
         .select('target')
         .lean(),
       Bookmark.find({ user: viewerId, post: { $in: ids } })
         .select('post')
         .lean(),
+      PollVote.find({ user: viewerId, post: { $in: ids } })
+        .select('post optionIndex')
+        .lean(),
     ]);
     likedSet = new Set(likes.map((l) => String(l.target)));
     savedSet = new Set(saves.map((b) => String(b.post)));
+    pollVoteMap = new Map(pollVotes.map((v) => [String(v.post), v.optionIndex]));
   }
 
   const decorated = list.map((post) => {
@@ -77,6 +82,7 @@ export async function decoratePosts(posts, viewerId) {
       ...plain,
       isLiked: likedSet.has(String(plain._id)),
       isBookmarked: savedSet.has(String(plain._id)),
+      userPollVote: pollVoteMap.has(String(plain._id)) ? pollVoteMap.get(String(plain._id)) : null,
       isOwn: Boolean(viewerId && String(plain.author?._id || plain.author) === String(viewerId)),
     };
   });

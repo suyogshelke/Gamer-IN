@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
 import rateLimit from 'express-rate-limit';
+import { uploadChatMedia, enforceImageSize, validateUploadedMedia } from '../middleware/upload.js';
 import {
   getSquads,
   getSquad,
@@ -15,6 +16,7 @@ import {
   closeSquad,
   getSquadMessages,
   postSquadMessage,
+  reactToSquadMessage,
 } from '../controllers/squadController.js';
 import { protect, optionalAuth } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
@@ -46,9 +48,16 @@ router.post(
   '/:id/messages',
   protect,
   squadChatLimiter,
-  [body('content').isString().trim().isLength({ min: 1, max: 1000 }).withMessage('Enter a message (1-1000 chars)')],
-  validate,
+  uploadChatMedia,
+  enforceImageSize,
+  validateUploadedMedia('posts'),
   postSquadMessage
+);
+router.post(
+  '/:id/messages/:messageId/react',
+  protect,
+  squadChatLimiter,
+  reactToSquadMessage
 );
 
 export default router;

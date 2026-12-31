@@ -57,6 +57,44 @@ export const SQUAD_DURATIONS = [
   { hours: 6, label: '6 hours' },
 ];
 
+export const SQUAD_REGIONS = [
+  'Any Region',
+  'India / Mumbai',
+  'SEA / Singapore',
+  'EU West',
+  'NA East',
+  'NA West',
+  'Middle East',
+  'East Asia',
+];
+
+export const SQUAD_RANK_TIERS = [
+  'Any Rank',
+  'Bronze+',
+  'Silver+',
+  'Gold+',
+  'Platinum+',
+  'Diamond+',
+  'Ascendant+',
+  'Immortal+',
+  'Global Elite',
+  'Conqueror',
+];
+
+export const SQUAD_ROLES = [
+  'Entry',
+  'IGL',
+  'Support',
+  'Sniper',
+  'Controller',
+  'Duelist',
+  'Flex',
+  'Tank',
+  'Healer',
+];
+
+export const CHAT_REACTIONS = ['👍', '🔥', '😂', '❤️', '🎯', '🎮'];
+
 // Deterministic gradient for a game/community cover based on its name, so the
 // same title always gets the same colours without needing image assets.
 const GRADIENTS = [

@@ -60,11 +60,36 @@ export default function MediaPlayModal({
   post,
   initialIndex = 0,
   startTime = 0,
+  playlist = [],
+  onSelectPlaylistPost,
   onClose,
   onBookmarkSync,
 }) {
   const { isAuthed } = useAuth();
   const toast = useToast();
+
+  const playlistIdx = Array.isArray(playlist)
+    ? playlist.findIndex((p) => String(p._id) === String(post?._id))
+    : -1;
+  const hasPrevClip = playlistIdx > 0;
+  const hasNextClip = playlistIdx >= 0 && playlistIdx < playlist.length - 1;
+  const [autoNext, setAutoNext] = useState(() => getStoredBool('gamerin.player.autoplayNext', true));
+
+  const toggleAutoNext = useCallback(() => {
+    setAutoNext((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('gamerin.player.autoplayNext', String(next)); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+
+  const goPrevClip = useCallback(() => {
+    if (hasPrevClip && onSelectPlaylistPost) onSelectPlaylistPost(playlist[playlistIdx - 1]);
+  }, [hasPrevClip, onSelectPlaylistPost, playlist, playlistIdx]);
+
+  const goNextClip = useCallback(() => {
+    if (hasNextClip && onSelectPlaylistPost) onSelectPlaylistPost(playlist[playlistIdx + 1]);
+  }, [hasNextClip, onSelectPlaylistPost, playlist, playlistIdx]);
 
   const mediaList = post?.media || [];
   const [index, setIndex] = useState(Math.min(Math.max(0, initialIndex), Math.max(0, mediaList.length - 1)));
@@ -251,6 +276,11 @@ export default function MediaPlayModal({
           setVolume((v) => Math.max(0, +(v - 0.1).toFixed(2)));
         }
       }
+      if (e.key.toLowerCase() === 'n' && hasNextClip) {
+        goNextClip();
+      } else if (e.key.toLowerCase() === 'p' && hasPrevClip) {
+        goPrevClip();
+      }
       if (e.key === 'ArrowLeft') {
         if (mediaList.length > 1 && !isVideo) setIndex((i) => (i - 1 + mediaList.length) % mediaList.length);
         else if (isVideo) seekBy(-5);
@@ -261,7 +291,7 @@ export default function MediaPlayModal({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isVideo, mediaList.length, shareOpen, speedMenuOpen, onClose, togglePlay, toggleMute, toggleFullscreen, seekBy]);
+  }, [isVideo, mediaList.length, shareOpen, speedMenuOpen, onClose, togglePlay, toggleMute, toggleFullscreen, seekBy, hasNextClip, hasPrevClip, goNextClip, goPrevClip]);
 
   // Compute Telegram-style adaptive play box geometry tailored to active media aspect ratio.
   const maxW = isFullscreen ? viewport.w : Math.min(viewport.w * (shareOpen ? 0.62 : 0.92), 1120);
@@ -401,30 +431,72 @@ export default function MediaPlayModal({
           </div>
         </div>
 
-        <div className="row gap-8">
-          <button
-            type="button"
-            className={`tg-top-btn ${saved ? 'active' : ''}`}
-            onClick={toggleSavePost}
-            disabled={saveBusy}
-            title={saved ? 'Saved in bookmarks' : 'Save post'}
-          >
-            <Icon name={saved ? 'bookmarkFilled' : 'bookmark'} size={16} />
-            <span>{saved ? 'Saved' : 'Save'}</span>
-          </button>
+        <div className="row gap-8 wrap">
+          {playlist.length > 1 && playlistIdx >= 0 && (
+            <div className="row gap-6">
+              <button
+                type="button"
+                className="tg-top-btn"
+                disabled={!hasPrevClip}
+                onClick={goPrevClip}
+                title="Previous clip (P)"
+                style={{ opacity: hasPrevClip ? 1 : 0.4 }}
+              >
+                <Icon name="chevronLeft" size={15} />
+                <span>Prev</span>
+              </button>
+              <span className="tg-pill">
+                Reel {playlistIdx + 1}/{playlist.length}
+              </span>
+              <button
+                type="button"
+                className="tg-top-btn"
+                disabled={!hasNextClip}
+                onClick={goNextClip}
+                title="Next clip (N)"
+                style={{ opacity: hasNextClip ? 1 : 0.4 }}
+              >
+                <span>Next</span>
+                <Icon name="chevronRight" size={15} />
+              </button>
+              <button
+                type="button"
+                className={`tg-top-btn ${autoNext ? 'active' : ''}`}
+                onClick={toggleAutoNext}
+                title="Auto-advance to next clip when finished"
+              >
+                <span>Auto-Next</span>
+              </button>
+            </div>
+          )}
 
-          <button
-            type="button"
-            className={`tg-top-btn ${shareOpen ? 'active' : ''}`}
-            onClick={() => {
-              setShareOpen((s) => !s);
-              if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
-            }}
-            title="Share to Chat or Copy Link"
-          >
-            <Icon name="share" size={16} />
-            <span>Share</span>
-          </button>
+          {!post.noSaveShare && (
+            <>
+              <button
+                type="button"
+                className={`tg-top-btn ${saved ? 'active' : ''}`}
+                onClick={toggleSavePost}
+                disabled={saveBusy}
+                title={saved ? 'Saved in bookmarks' : 'Save post'}
+              >
+                <Icon name={saved ? 'bookmarkFilled' : 'bookmark'} size={16} />
+                <span>{saved ? 'Saved' : 'Save'}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`tg-top-btn ${shareOpen ? 'active' : ''}`}
+                onClick={() => {
+                  setShareOpen((s) => !s);
+                  if (videoRef.current && !videoRef.current.paused) videoRef.current.pause();
+                }}
+                title="Share to Chat or Copy Link"
+              >
+                <Icon name="share" size={16} />
+                <span>Share</span>
+              </button>
+            </>
+          )}
 
           <a
             href={src}
@@ -492,6 +564,10 @@ export default function MediaPlayModal({
                 onPlay={() => setPlaying(true)}
                 onPause={() => setPlaying(false)}
                 onEnded={() => {
+                  if (autoNext && hasNextClip) {
+                    goNextClip();
+                    return;
+                  }
                   setPlaying(false);
                   setControlsVisible(true);
                 }}
