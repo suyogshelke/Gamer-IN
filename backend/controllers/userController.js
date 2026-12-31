@@ -14,6 +14,8 @@ import {
   Notification,
   Report,
   Squad,
+  OtpChallenge,
+  OAuthExchange,
 } from '../models/index.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
@@ -43,7 +45,10 @@ function assertNotSuspended(user) {
 
 /** Look a user up by username (the public identifier used in URLs). */
 async function findByUsername(username) {
-  const user = await User.findOne({ username: String(username || '').toLowerCase() }).populate([
+  const user = await User.findOne({
+    username: String(username || '').toLowerCase(),
+    onboardingCompleted: { $ne: false },
+  }).populate([
     { path: 'favoriteGames', select: 'title slug shortName cover platforms genres' },
     { path: 'currentlyPlaying.game', select: 'title slug shortName cover platforms' },
   ]);
@@ -159,8 +164,12 @@ export const updateProfile = asyncHandler(async (req, res) => {
     { path: 'favoriteGames', select: 'title slug shortName cover platforms genres' },
     { path: 'currentlyPlaying.game', select: 'title slug shortName cover platforms' },
   ]);
+  const full = await User.findById(user._id).select('+password').populate([
+    { path: 'favoriteGames', select: 'title slug shortName cover platforms genres' },
+    { path: 'currentlyPlaying.game', select: 'title slug shortName cover platforms' },
+  ]);
 
-  res.json({ success: true, data: { user: user.toPublicJSON() } });
+  res.json({ success: true, data: { user: full.toPrivateJSON() } });
 });
 
 /** PUT /api/users/me/avatar  (multipart: avatar) */
@@ -172,10 +181,13 @@ export const updateAvatar = asyncHandler(async (req, res) => {
 
   const previous = user.avatar;
   user.avatar = fileToUrl(req.file, 'avatars');
+  if (user.onboardingStep === 'profile_image') {
+    user.onboardingStep = 'cover_image';
+  }
   await user.save();
   if (previous) await removeUpload(previous);
 
-  res.json({ success: true, data: { avatar: user.avatar } });
+  res.json({ success: true, data: { avatar: user.avatar, onboardingStep: user.onboardingStep } });
 });
 
 /** PUT /api/users/me/banner  (multipart: banner) */
@@ -187,10 +199,13 @@ export const updateBanner = asyncHandler(async (req, res) => {
 
   const previous = user.banner;
   user.banner = fileToUrl(req.file, 'banners');
+  if (user.onboardingStep === 'cover_image') {
+    user.onboardingStep = 'verify';
+  }
   await user.save();
   if (previous) await removeUpload(previous);
 
-  res.json({ success: true, data: { banner: user.banner } });
+  res.json({ success: true, data: { banner: user.banner, onboardingStep: user.onboardingStep } });
 });
 
 // ---------------------------------------------------------------------------
@@ -359,6 +374,8 @@ export const deleteMyAccount = asyncHandler(async (req, res) => {
     UserAchievement.deleteMany({ user: req.userId }),
     Notification.deleteMany({ $or: [{ recipient: req.userId }, { actor: req.userId }] }),
     Report.deleteMany({ reporter: req.userId }),
+    OtpChallenge.deleteMany({ userId: req.userId }),
+    OAuthExchange.deleteMany({ userId: req.userId }),
     // Uploaded files for my posts.
     removePostMedia(myPostIds),
   ]);
@@ -417,8 +434,8 @@ export const getSuggestedUsers = asyncHandler(async (req, res) => {
   }
 
   const base = exclude.length
-    ? { _id: { $nin: exclude }, isSuspended: { $ne: true } }
-    : { isSuspended: { $ne: true } };
+    ? { _id: { $nin: exclude }, isSuspended: { $ne: true }, onboardingCompleted: { $ne: false } }
+    : { isSuspended: { $ne: true }, onboardingCompleted: { $ne: false } };
 
   let users = [];
   if (me && (me.platforms?.length || me.favoriteGames?.length || me.genres?.length)) {
@@ -456,7 +473,7 @@ export const getSuggestedUsers = asyncHandler(async (req, res) => {
  */
 export const getCreators = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 24 });
-  const filter = { isSuspended: { $ne: true } };
+  const filter = { isSuspended: { $ne: true }, onboardingCompleted: { $ne: false } };
   if (req.query.creatorsOnly === 'true') filter.isCreator = true;
   if (req.query.platform && PLATFORMS.includes(req.query.platform)) {
     filter.platforms = req.query.platform;

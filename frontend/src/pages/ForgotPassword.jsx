@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../services/endpoints.js';
 import Icon from '../components/Icon.jsx';
+import PasswordField from '../components/PasswordField.jsx';
+import { validatePasswordStrength } from '../utils/passwordPolicy.js';
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -10,7 +12,6 @@ export default function ForgotPassword() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
 
   const requestOtp = async (e) => {
     e.preventDefault();
@@ -37,6 +38,8 @@ export default function ForgotPassword() {
   const resetPassword = async (e) => {
     e.preventDefault();
     setError('');
+    const pwErr = validatePasswordStrength(form.newPassword);
+    if (pwErr) return setError(pwErr);
     setBusy(true);
     try {
       await authApi.resetPassword({ 
@@ -75,13 +78,13 @@ export default function ForgotPassword() {
           {step === 1 ? (
             <form onSubmit={requestOtp}>
               <div className="field">
-                <label className="label">Username or email</label>
+                <label className="label">Email, username, or mobile</label>
                 <input
                   className="input"
                   autoFocus
                   value={form.identifier}
                   onChange={(e) => setForm({ ...form, identifier: e.target.value })}
-                  placeholder="you@example.com"
+                  placeholder="you@example.com or +919876543210"
                   required
                 />
               </div>
@@ -102,31 +105,14 @@ export default function ForgotPassword() {
                   required
                 />
               </div>
-              <div className="field">
-                <label className="label">New Password</label>
-                <div style={{ position: 'relative' }}>
-                  <input
-                    className="input"
-                    type={showPassword ? "text" : "password"}
-                    value={form.newPassword}
-                    onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
-                    placeholder="At least 8 characters"
-                    required
-                    style={{ paddingRight: '40px' }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    style={{
-                      position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
-                      background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', display: 'grid', placeItems: 'center'
-                    }}
-                  >
-                    <Icon name={showPassword ? 'eyeOff' : 'eye'} size={17} />
-                  </button>
-                </div>
-              </div>
+              <PasswordField
+                label="New Password"
+                value={form.newPassword}
+                onChange={(e) => setForm({ ...form, newPassword: e.target.value })}
+                showRules
+                required
+                autoComplete="new-password"
+              />
               <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
                 {busy ? 'Resetting…' : 'Reset Password'}
               </button>

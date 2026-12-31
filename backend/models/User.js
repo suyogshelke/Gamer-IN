@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import { PLATFORMS, GENRES, USER_ROLES } from '../utils/constants.js';
 import { levelProgress } from '../utils/level.js';
+import { validatePasswordStrength } from '../utils/passwordPolicy.js';
 
 const { Schema, model } = mongoose;
 
@@ -31,8 +32,12 @@ const userSchema = new Schema(
   {
     username: {
       type: String,
-      required: [true, 'Username is required'],
+      required: [
+        function () { return this.onboardingCompleted !== false; },
+        'Username is required',
+      ],
       unique: true,
+      sparse: true,
       lowercase: true,
       trim: true,
       minlength: [3, 'Username must be at least 3 characters'],
@@ -42,18 +47,41 @@ const userSchema = new Schema(
     displayName: { type: String, trim: true, maxlength: 40, default: '' },
     email: {
       type: String,
-      required: [true, 'Email is required'],
       unique: true,
+      sparse: true,
       lowercase: true,
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
     },
+    phone: {
+      type: String,
+      unique: true,
+      sparse: true,
+      trim: true,
+      match: [/^\+[1-9]\d{6,14}$/, 'Please provide a valid mobile number with country code'],
+    },
     // select:false means the hash never leaves the database by accident.
     password: {
       type: String,
-      required: [true, 'Password is required'],
+      required: [
+        function () { return this.onboardingCompleted !== false; },
+        'Password is required',
+      ],
       minlength: [8, 'Password must be at least 8 characters'],
       select: false,
+    },
+    googleId: { type: String, unique: true, sparse: true, select: false },
+    authProviders: {
+      type: [{ type: String, enum: ['local', 'google', 'phone'] }],
+      default: ['local'],
+    },
+    emailVerified: { type: Boolean, default: false },
+    phoneVerified: { type: Boolean, default: false },
+    onboardingCompleted: { type: Boolean, default: true, index: true },
+    onboardingStep: {
+      type: String,
+      enum: ['account', 'credentials', 'profile_image', 'cover_image', 'verify', 'completed'],
+      default: 'completed',
     },
     resetPasswordOtp: String,
     resetPasswordOtpExpire: Date,
@@ -61,7 +89,7 @@ const userSchema = new Schema(
     tokenVersion: { type: Number, default: 0 },
 
     // --- Gaming identity -------------------------------------------------
-    gamerId: { type: String, unique: true, index: true },
+    gamerId: { type: String, unique: true, sparse: true, index: true },
     avatar: { type: String, default: '' },
     banner: { type: String, default: '' },
     bio: { type: String, trim: true, maxlength: 300, default: '' },
@@ -133,30 +161,45 @@ userSchema.virtual('name').get(function () {
 });
 
 // --- Hooks -------------------------------------------------------------
+userSchema.pre('validate', function (next) {
+  if (!this.email && !this.phone && !this.googleId) {
+    this.invalidate('email', 'Email, mobile number, or Google sign-in is required');
+  }
+  if (this.isModified('password') && this.password) {
+    // Only validate plaintext inputs (bcrypt hashes start with $2a$/$2b$/$2y$).
+    if (!/^\$2[aby]\$\d{2}\$/.test(this.password)) {
+      const msg = validatePasswordStrength(this.password);
+      if (msg) this.invalidate('password', msg);
+    }
+  }
+  next();
+});
+
 userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+  if (!this.isModified('password') || !this.password) return next();
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
   next();
 });
 
 userSchema.pre('save', function (next) {
-  if (!this.displayName) this.displayName = this.username;
+  if (!this.displayName && this.username) this.displayName = this.username;
   next();
 });
 
 // --- Methods -----------------------------------------------------------
 userSchema.methods.comparePassword = function (candidate) {
+  if (!this.password) return Promise.resolve(false);
   return bcrypt.compare(candidate, this.password);
 };
 
-/** The shape the API hands to the client. Never includes the password. */
+/** The shape the API hands to the client. Never includes the password or private contact PII. */
 userSchema.methods.toPublicJSON = function () {
   const progress = levelProgress(this.reputation);
   return {
     _id: this._id,
     username: this.username,
-    displayName: this.displayName || this.username,
+    displayName: this.displayName || this.username || 'Player',
     gamerId: this.gamerId,
     avatar: this.avatar,
     banner: this.banner,
@@ -170,11 +213,27 @@ userSchema.methods.toPublicJSON = function () {
     accent: this.accent,
     role: this.role,
     isCreator: this.isCreator,
+    isVerified: Boolean(this.emailVerified || this.phoneVerified),
     reputation: this.reputation,
     level: progress.level,
     levelProgress: progress,
     counts: this.counts,
     createdAt: this.createdAt,
+  };
+};
+
+/** Full session payload returned ONLY to the authenticated user. */
+userSchema.methods.toPrivateJSON = function () {
+  return {
+    ...this.toPublicJSON(),
+    email: this.email || '',
+    phone: this.phone || '',
+    emailVerified: Boolean(this.emailVerified),
+    phoneVerified: Boolean(this.phoneVerified),
+    authProviders: this.authProviders || [],
+    onboardingCompleted: this.onboardingCompleted !== false,
+    onboardingStep: this.onboardingStep || 'completed',
+    hasPassword: Boolean(this.password),
   };
 };
 

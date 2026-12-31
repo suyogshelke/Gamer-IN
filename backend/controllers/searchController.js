@@ -28,7 +28,11 @@ export const search = asyncHandler(async (req, res) => {
 
   const [gamers, games, communities, posts] = await Promise.all([
     wants('gamers')
-      ? User.find({ isSuspended: { $ne: true }, $or: [{ username: rx }, { displayName: rx }, { gamerId: rx }] })
+      ? User.find({
+          isSuspended: { $ne: true },
+          onboardingCompleted: { $ne: false },
+          $or: [{ username: rx }, { displayName: rx }, { gamerId: rx }],
+        })
           .select('username displayName avatar gamerId isCreator reputation counts bio platforms')
           .sort({ reputation: -1 })
           .limit(limit)

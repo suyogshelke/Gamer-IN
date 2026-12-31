@@ -28,6 +28,8 @@ import {
   Squad,
   ModerationLog,
   Owner,
+  OtpChallenge,
+  OAuthExchange,
 } from '../models/index.js';
 import { games, platformCommunities, genreCommunities, gameCommunitySlugs, achievements } from './data.js';
 import { seedDemoContent } from './demo.js';
@@ -56,6 +58,8 @@ async function reset() {
     Notification.deleteMany({}),
     Squad.deleteMany({}),
     ModerationLog.deleteMany({}),
+    OtpChallenge.deleteMany({}),
+    OAuthExchange.deleteMany({}),
   ]);
 }
 

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Icon, { PlatformIcon } from '../components/Icon.jsx';
+import PasswordField from '../components/PasswordField.jsx';
+import AccountVerifyPanel from '../components/AccountVerifyPanel.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -10,6 +12,7 @@ import { usersApi, authApi } from '../services/endpoints.js';
 import { setToken } from '../services/api.js';
 import { PLATFORMS, GENRES, ACCENTS, gradientFor } from '../utils/constants.js';
 import { mediaUrl } from '../utils/format.js';
+import { validatePasswordStrength } from '../utils/passwordPolicy.js';
 
 function Section({ title, desc, children }) {
   return (
@@ -75,11 +78,8 @@ export default function Settings() {
   };
 
   const changePassword = async () => {
-    // Matches the API rule: 8+ characters with at least one letter and number.
-    if (pw.newPassword.length < 8) return toast.error('New password must be at least 8 characters');
-    if (!/[a-zA-Z]/.test(pw.newPassword) || !/[0-9]/.test(pw.newPassword)) {
-      return toast.error('Password needs at least one letter and one number');
-    }
+    const pwErr = validatePasswordStrength(pw.newPassword);
+    if (pwErr) return toast.error(pwErr);
     setPwBusy(true);
     try {
       const res = await authApi.changePassword(pw);
@@ -251,15 +251,36 @@ export default function Settings() {
           </button>
         </Section>
 
+        <Section title="Account & verification" desc="Add or verify your email address and mobile number anytime.">
+          <div className="row gap-8 wrap mb-12">
+            <span className="chip chip-accent">
+              <Icon name={user.isCreator ? 'crown' : 'gamepad'} size={13} />
+              {user.isCreator ? 'Creator account' : 'Normal Gamer'}
+            </span>
+            {user.authProviders?.map((p) => (
+              <span key={p} className="chip" style={{ textTransform: 'capitalize' }}>
+                {p === 'local' ? 'Password enabled' : `${p} linked`}
+              </span>
+            ))}
+          </div>
+          <AccountVerifyPanel compact />
+        </Section>
+
         <Section title="Change password">
-          <div className="field">
-            <label className="label">Current password</label>
-            <input className="input" type="password" value={pw.currentPassword} onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} />
-          </div>
-          <div className="field">
-            <label className="label">New password</label>
-            <input className="input" type="password" value={pw.newPassword} onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} placeholder="8+ characters, letters and numbers" />
-          </div>
+          <PasswordField
+            label="Current password"
+            value={pw.currentPassword}
+            onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })}
+            showRules={false}
+            autoComplete="current-password"
+          />
+          <PasswordField
+            label="New password"
+            value={pw.newPassword}
+            onChange={(e) => setPw({ ...pw, newPassword: e.target.value })}
+            showRules
+            autoComplete="new-password"
+          />
           <button className="btn btn-outline" onClick={changePassword} disabled={pwBusy}>
             {pwBusy ? 'Updating…' : 'Change password'}
           </button>

@@ -49,6 +49,12 @@ export function AuthProvider({ children }) {
     return me;
   }, []);
 
+  const completeSession = useCallback((token, me) => {
+    setToken(token);
+    setUser(me);
+    return me;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await authApi.logout();
@@ -71,6 +77,7 @@ export function AuthProvider({ children }) {
     isAuthed: Boolean(user),
     login,
     register,
+    completeSession,
     logout,
     refresh,
     patchUser,

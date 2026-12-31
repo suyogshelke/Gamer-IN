@@ -37,6 +37,21 @@ export const protect = asyncHandler(async (req, res, next) => {
     );
   }
 
+  // Accounts created via Google or Mobile OTP must finish compulsory profile
+  // credentials (username, password, profile name) before using social features.
+  if (user.onboardingCompleted === false) {
+    const cleanPath = String(req.originalUrl || '').split('?')[0];
+    const allowed =
+      cleanPath.startsWith('/api/auth/') ||
+      cleanPath === '/api/auth' ||
+      cleanPath.startsWith('/api/users/me');
+    if (!allowed) {
+      throw ApiError.forbidden(
+        'Please finish creating your username, password, and profile name before accessing the platform'
+      );
+    }
+  }
+
   req.user = user;
   req.userId = String(user._id);
   next();

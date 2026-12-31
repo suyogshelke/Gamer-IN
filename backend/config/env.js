@@ -51,6 +51,16 @@ export const env = {
   storageDriver: process.env.STORAGE_DRIVER || 'local',
   cloudinaryUrl: process.env.CLOUDINARY_URL || '',
   publicBaseUrl: (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, ''),
+
+  // --- Google OAuth 2.0 ---------------------------------------------------
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+  googleCallbackUrl: process.env.GOOGLE_CALLBACK_URL || '',
+
+  // --- SMS OTP (Twilio optional; falls back to server console in dev) -----
+  twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
+  twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
+  twilioFromNumber: process.env.TWILIO_FROM_NUMBER || '',
 };
 
 export default env;

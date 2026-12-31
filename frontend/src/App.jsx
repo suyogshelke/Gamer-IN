@@ -23,6 +23,8 @@ import Settings from './pages/Settings.jsx';
 import Search from './pages/Search.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
+import Onboarding from './pages/Onboarding.jsx';
+import GoogleCallback from './pages/GoogleCallback.jsx';
 import ForgotPassword from './pages/ForgotPassword.jsx';
 import NotFound from './pages/NotFound.jsx';
 
@@ -34,21 +36,57 @@ function FullScreenLoader() {
   );
 }
 
-/** Gate for signed-in-only routes. Remembers where the user was headed. */
+/** Gate for signed-in-only routes. Enforces compulsory onboarding completion. */
 function RequireAuth({ children }) {
-  const { isAuthed, loading } = useAuth();
+  const { user, isAuthed, loading } = useAuth();
   const location = useLocation();
   if (loading) return <FullScreenLoader />;
   if (!isAuthed) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (user?.onboardingCompleted === false) return <Navigate to="/onboarding" replace />;
   return children;
 }
 
-/** Auth pages redirect to Home if you're already signed in. */
+/** Auth pages redirect to Onboarding (if incomplete) or Home (if ready). */
 function PublicOnly({ children }) {
-  const { isAuthed, loading } = useAuth();
+  const { user, isAuthed, loading } = useAuth();
   if (loading) return <FullScreenLoader />;
-  if (isAuthed) return <Navigate to="/" replace />;
+  if (isAuthed) {
+    if (user?.onboardingCompleted === false || (user?.onboardingStep && user.onboardingStep !== 'completed')) {
+      return <Navigate to="/onboarding" replace />;
+    }
+    return <Navigate to="/" replace />;
+  }
   return children;
+}
+
+function RegisterGate({ children }) {
+  const { user, isAuthed, loading } = useAuth();
+  if (loading) return <FullScreenLoader />;
+  if (isAuthed) {
+    if (user?.onboardingCompleted && user?.onboardingStep === 'completed') {
+      return <Navigate to="/" replace />;
+    }
+    return <Navigate to="/onboarding" replace />;
+  }
+  return children;
+}
+
+function OnboardingGate({ children }) {
+  const { user, isAuthed, loading } = useAuth();
+  if (loading) return <FullScreenLoader />;
+  if (!isAuthed) return <Navigate to="/register" replace />;
+  if (user?.onboardingCompleted && user?.onboardingStep === 'completed') {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
+function MainLayoutGuard() {
+  const { user, isAuthed, loading } = useAuth();
+  if (!loading && isAuthed && user?.onboardingCompleted === false) {
+    return <Navigate to="/onboarding" replace />;
+  }
+  return <MainLayout />;
 }
 
 export default function App() {
@@ -58,11 +96,13 @@ export default function App() {
     <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
       <Routes>
         <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-        <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
+        <Route path="/register" element={<RegisterGate><Register /></RegisterGate>} />
+        <Route path="/onboarding" element={<OnboardingGate><Onboarding /></OnboardingGate>} />
+        <Route path="/auth/google/callback" element={<GoogleCallback />} />
         <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
         <Route path="/owner" element={<OwnerPortal />} />
 
-        <Route element={<MainLayout />}>
+        <Route element={<MainLayoutGuard />}>
           <Route path="/" element={<Home />} />
           <Route path="/explore" element={<Explore />} />
           <Route path="/games" element={<Games />} />

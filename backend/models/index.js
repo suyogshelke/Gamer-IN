@@ -15,3 +15,5 @@ export { default as Report } from './Report.js';
 export { default as ModerationLog } from './ModerationLog.js';
 export { default as Squad } from './Squad.js';
 export { default as Owner } from './Owner.js';
+export { default as OtpChallenge } from './OtpChallenge.js';
+export { default as OAuthExchange } from './OAuthExchange.js';
