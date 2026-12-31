@@ -7,6 +7,7 @@ import SquadLobbyChat from '../components/SquadLobbyChat.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useSocket } from '../context/SocketContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useMediaViewer } from '../context/MediaViewerContext.jsx';
 import { chatsApi, squadsApi } from '../services/endpoints.js';
 import { timeAgo, mediaUrl } from '../utils/format.js';
 
@@ -23,6 +24,7 @@ export default function Chats() {
   const { user } = useAuth();
   const { socket, refreshCounts, setUnreadChats } = useSocket();
   const toast = useToast();
+  const { openMedia } = useMediaViewer();
 
   const [tab, setTab] = useState('dm'); // 'dm' | 'squads'
   const [filterQ, setFilterQ] = useState('');
@@ -674,25 +676,57 @@ export default function Chats() {
                           </div>
                         )}
                         {shared && (
-                          <Link
-                            to={`/post/${shared._id}`}
+                          <div
                             className="card card-pad mt-8"
-                            style={{ display: 'block', background: 'var(--bg-2)', textDecoration: 'none' }}
+                            style={{ background: 'var(--bg-2)' }}
                           >
-                            <div className="text-xs dim mb-4">
-                              {shared.kind === 'clip' ? 'Shared Clip' : 'Shared Post'} by @{shared.author?.username}
+                            <div className="spread gap-6 mb-4">
+                              <span className="text-xs dim">
+                                {shared.kind === 'clip' ? 'Shared Clip' : 'Shared Post'} by @{shared.author?.username}
+                              </span>
+                              <Link to={`/post/${shared._id}`} className="text-xs tag">
+                                Open
+                              </Link>
                             </div>
-                            <div className="text-sm nowrap">
-                              {shared.content || shared.game?.title || 'Open shared post →'}
-                            </div>
-                            {shared.media?.[0]?.type === 'image' && (
-                              <img
-                                src={mediaUrl(shared.media[0].url)}
-                                alt=""
-                                style={{ width: '100%', maxHeight: 140, objectFit: 'cover', borderRadius: 8, marginTop: 8 }}
-                              />
+                            {shared.content && (
+                              <div className="text-sm nowrap">
+                                {shared.content}
+                              </div>
                             )}
-                          </Link>
+                            {shared.media?.[0]?.type === 'video' && (
+                              <button
+                                type="button"
+                                onClick={() => openMedia({ post: shared, index: 0 })}
+                                className="inline-media-wrap single mt-8"
+                                style={{ width: '100%', maxHeight: 200, minHeight: 130, borderRadius: 10 }}
+                              >
+                                <video
+                                  src={mediaUrl(shared.media[0].url)}
+                                  preload="metadata"
+                                  muted
+                                  poster={shared.media[0].thumbnail ? mediaUrl(shared.media[0].thumbnail) : undefined}
+                                  style={{ maxHeight: 200 }}
+                                />
+                                <span className="inline-center-play" aria-hidden="true">
+                                  <Icon name="play" size={20} />
+                                </span>
+                              </button>
+                            )}
+                            {shared.media?.[0]?.type === 'image' && (
+                              <button
+                                type="button"
+                                className="inline-img-btn mt-8"
+                                style={{ borderRadius: 8, overflow: 'hidden' }}
+                                onClick={() => openMedia({ post: shared, index: 0 })}
+                              >
+                                <img
+                                  src={mediaUrl(shared.media[0].url)}
+                                  alt=""
+                                  style={{ width: '100%', maxHeight: 150, objectFit: 'cover', borderRadius: 8 }}
+                                />
+                              </button>
+                            )}
+                          </div>
                         )}
                         <div className="text-xs dim mt-4" style={{ fontSize: 11 }}>
                           {timeAgo(m.createdAt)}

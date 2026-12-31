@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar.jsx';
 import Icon, { PlatformIcon } from './Icon.jsx';
-import { postsApi, reportsApi, usersApi, chatsApi } from '../services/endpoints.js';
+import { postsApi, reportsApi, usersApi } from '../services/endpoints.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useMediaViewer } from '../context/MediaViewerContext.jsx';
 import { timeAgo, compactNumber, linkifyParts, mediaUrl } from '../utils/format.js';
 
 /** Render post text with #tags and @mentions turned into links. */
@@ -21,31 +22,229 @@ function PostText({ content }) {
   );
 }
 
-function MediaGrid({ media }) {
-  // Track any item whose URL fails to load so we can hide it instead of showing
-  // a broken-image icon. Covers both external demo art and deleted uploads.
+const INLINE_SPEEDS = [1, 1.25, 1.5, 2, 0.5];
+
+function aspectBadgeLabel(w, h) {
+  if (!w || !h) return '';
+  const r = w / h;
+  if (r < 0.8) return '9:16 Reel';
+  if (r >= 0.8 && r <= 1.15) return '1:1';
+  if (r > 1.85) return 'Ultrawide';
+  return '16:9';
+}
+
+function VideoMediaTile({ item, post, index, single, onOpenPlayBox }) {
+  const videoRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [rateIdx, setRateIdx] = useState(0);
+  const [error, setError] = useState(false);
+  const [retryKey, setRetryKey] = useState(0);
+  const [dims, setDims] = useState({ w: item.width || 0, h: item.height || 0 });
+  const [dur, setDur] = useState(item.duration || 0);
+
+  const src = mediaUrl(item.url);
+  const speed = INLINE_SPEEDS[rateIdx] || 1;
+  const ratio = dims.w && dims.h ? dims.w / dims.h : null;
+  const isPortrait = ratio !== null && ratio < 0.85;
+
+  const toggleInlinePlay = async (e) => {
+    e.stopPropagation();
+    const v = videoRef.current;
+    if (!v || error) return;
+    if (v.paused) {
+      try {
+        await v.play();
+      } catch {
+        v.muted = true;
+        setMuted(true);
+        v.play().catch(() => {});
+      }
+    } else {
+      v.pause();
+    }
+  };
+
+  const toggleInlineMute = (e) => {
+    e.stopPropagation();
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = !v.muted;
+    setMuted(v.muted);
+  };
+
+  const cycleSpeed = (e) => {
+    e.stopPropagation();
+    const nextIdx = (rateIdx + 1) % INLINE_SPEEDS.length;
+    setRateIdx(nextIdx);
+    if (videoRef.current) videoRef.current.playbackRate = INLINE_SPEEDS[nextIdx];
+  };
+
+  const launchPlayBox = (e) => {
+    e.stopPropagation();
+    const v = videoRef.current;
+    const t = v ? v.currentTime : 0;
+    if (v && !v.paused) v.pause();
+    onOpenPlayBox(index, t);
+  };
+
+  const badge = aspectBadgeLabel(dims.w, dims.h);
+  const fmtSec = (sec) => {
+    const s = Math.max(0, Math.floor(sec || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  return (
+    <div
+      className={`inline-media-wrap ${isPortrait ? 'is-portrait' : ''} ${single ? 'single' : ''}`}
+      onClick={launchPlayBox}
+      title="Open in adaptive Play Box"
+    >
+      <video
+        key={`${src}-${retryKey}`}
+        ref={videoRef}
+        src={src}
+        playsInline
+        preload="metadata"
+        muted={muted}
+        poster={item.thumbnail ? mediaUrl(item.thumbnail) : undefined}
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          if (v.videoWidth && v.videoHeight) setDims({ w: v.videoWidth, h: v.videoHeight });
+          if (Number.isFinite(v.duration)) setDur(v.duration);
+          v.playbackRate = speed;
+        }}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onEnded={() => setPlaying(false)}
+        onError={() => {
+          setError(true);
+          setPlaying(false);
+        }}
+      />
+
+      {error ? (
+        <div className="inline-media-fallback" onClick={(e) => e.stopPropagation()}>
+          <Icon name="alert" size={22} />
+          <span className="text-xs">Video preview unavailable</span>
+          <div className="row gap-6">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm"
+              onClick={() => {
+                setError(false);
+                setRetryKey((k) => k + 1);
+              }}
+            >
+              Retry
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={launchPlayBox}>
+              Open Player
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="inline-media-top" onClick={(e) => e.stopPropagation()}>
+            <div className="row gap-6">
+              {badge && <span className="tg-pill">{badge}</span>}
+              {dur > 0 && <span className="tg-pill">{fmtSec(dur)}</span>}
+            </div>
+            <button
+              type="button"
+              className="inline-pill-btn"
+              onClick={launchPlayBox}
+              title="Open Play Box"
+              aria-label="Open adaptive play box"
+            >
+              <Icon name="maximize" size={14} /> Play Box
+            </button>
+          </div>
+
+          {!playing && (
+            <button
+              type="button"
+              className="inline-center-play"
+              onClick={launchPlayBox}
+              aria-label="Play clip in Play Box"
+            >
+              <Icon name="play" size={24} />
+            </button>
+          )}
+
+          <div className="inline-media-bar" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="inline-pill-btn"
+              onClick={toggleInlinePlay}
+              title={playing ? 'Pause' : 'Play inline'}
+              aria-label={playing ? 'Pause' : 'Play inline'}
+            >
+              <Icon name={playing ? 'pause' : 'play'} size={14} />
+            </button>
+            <button
+              type="button"
+              className="inline-pill-btn"
+              onClick={toggleInlineMute}
+              title={muted ? 'Unmute' : 'Mute'}
+              aria-label={muted ? 'Unmute' : 'Mute'}
+            >
+              <Icon name={muted ? 'mute' : 'volumeHigh'} size={14} />
+            </button>
+            <button
+              type="button"
+              className="inline-pill-btn"
+              onClick={cycleSpeed}
+              title="Cycle playback speed"
+            >
+              {speed}x
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MediaGrid({ media, post, onOpenPlayBox }) {
+  // Track image URLs that fail to load so broken images stay hidden cleanly.
   const [failed, setFailed] = useState({});
   const items = (media || []).slice(0, 4);
   const shown = items.filter((_, i) => !failed[i]);
   if (!shown.length) return null;
   const single = shown.length === 1;
   return (
-    <div className={`post-media`}>
+    <div className="post-media" onClick={(e) => e.stopPropagation()}>
       <div className={`post-media-grid ${single ? 'single' : ''}`}>
         {items.map((m, i) => {
           if (failed[i]) return null;
-          const markFailed = () => setFailed((f) => ({ ...f, [i]: true }));
-          return m.type === 'video' ? (
-            <video
+          if (m.type === 'video') {
+            return (
+              <VideoMediaTile
+                key={i}
+                item={m}
+                post={post}
+                index={i}
+                single={single}
+                onOpenPlayBox={onOpenPlayBox}
+              />
+            );
+          }
+          return (
+            <button
               key={i}
-              src={mediaUrl(m.url)}
-              controls
-              preload="metadata"
-              poster={m.thumbnail ? mediaUrl(m.thumbnail) : undefined}
-              onError={markFailed}
-            />
-          ) : (
-            <img key={i} src={mediaUrl(m.url)} alt={m.alt || ''} loading="lazy" onError={markFailed} />
+              type="button"
+              className="inline-img-btn"
+              onClick={() => onOpenPlayBox(i, 0)}
+              aria-label="Open image viewer"
+            >
+              <img
+                src={mediaUrl(m.url)}
+                alt={m.alt || ''}
+                loading="lazy"
+                onError={() => setFailed((f) => ({ ...f, [i]: true }))}
+              />
+            </button>
           );
         })}
       </div>
@@ -67,6 +266,7 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
   const { isAuthed, user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const { openMedia, openShare } = useMediaViewer();
   const [post, setPost] = useState(initial);
   const [liked, setLiked] = useState(Boolean(initial.isLiked));
   const [likes, setLikes] = useState(initial.counts?.likes || 0);
@@ -78,8 +278,6 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [reportDetails, setReportDetails] = useState('');
-  const [sharingToFriend, setSharingToFriend] = useState(false);
-  const [dmFriends, setDmFriends] = useState(null);
 
   const author = post.author || {};
   const isOwn = post.isOwn || (user && String(author._id) === String(user._id));
@@ -113,19 +311,17 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
     }
   };
 
-  const share = async () => {
-    const url = `${window.location.origin}/post/${post._id}`;
-    try {
-      // Native share sheet on phones; clipboard fallback everywhere else.
-      if (navigator.share) {
-        await navigator.share({ title: author.displayName || 'GameRIN', url });
-        return;
-      }
-      await navigator.clipboard.writeText(url);
-      toast.success('Link copied');
-    } catch {
-      /* user dismissed the share sheet - nothing to do */
-    }
+  const share = () => {
+    openShare(post);
+  };
+
+  const openPlayBox = (index = 0, startTime = 0) => {
+    openMedia({
+      post: { ...post, isBookmarked: saved },
+      index,
+      startTime,
+      onBookmarkSync: (_id, nextSaved) => setSaved(Boolean(nextSaved)),
+    });
   };
 
   const remove = async () => {
@@ -175,34 +371,6 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
     } finally {
       setBusy(false);
       setMenuOpen(false);
-    }
-  };
-
-  const openShareToFriend = async () => {
-    setSharingToFriend(true);
-    setReporting(false);
-    if (!dmFriends) {
-      try {
-        const res = await chatsApi.list();
-        setDmFriends(res.friends || []);
-      } catch {
-        setDmFriends([]);
-      }
-    }
-  };
-
-  const sendPostToFriend = async (friend) => {
-    setBusy(true);
-    try {
-      const { conversation } = await chatsApi.openWith(friend._id);
-      await chatsApi.send(conversation._id, { sharedPostId: post._id });
-      toast.success(`Sent to @${friend.username}`);
-      setSharingToFriend(false);
-      setMenuOpen(false);
-    } catch (err) {
-      toast.error(err.message || 'Could not send post');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -271,7 +439,7 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
               className="btn-icon btn-ghost"
               title="More"
               aria-label="Post options"
-              onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); setReporting(false); setSharingToFriend(false); }}
+              onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); setReporting(false); }}
             >
               <Icon name="dots" size={16} />
             </button>
@@ -284,6 +452,10 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
                 {isOwn && !editing && (
                   <>
                     <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
+                      onClick={() => { setMenuOpen(false); openShare(post); }}>
+                      <Icon name="chat" size={14} /> Share in Chat
+                    </button>
+                    <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
                       onClick={() => { setEditing(true); setEditText(post.content || ''); setMenuOpen(false); }}>
                       <Icon name="edit" size={14} /> Edit post
                     </button>
@@ -292,11 +464,11 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
                     </button>
                   </>
                 )}
-                {!isOwn && !reporting && !sharingToFriend && (
+                {!isOwn && !reporting && (
                   <>
                     <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
-                      onClick={openShareToFriend}>
-                      <Icon name="chat" size={14} /> Send to friend
+                      onClick={() => { setMenuOpen(false); openShare(post); }}>
+                      <Icon name="chat" size={14} /> Share in Chat
                     </button>
                     <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
                       onClick={muteAuthor} disabled={busy}>
@@ -311,35 +483,6 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
                       <Icon name="flag" size={14} /> Report
                     </button>
                   </>
-                )}
-                {sharingToFriend && (
-                  <div style={{ padding: 6, minWidth: 205 }}>
-                    <div className="spread mb-6">
-                      <span className="text-xs dim">Send to mutual friend</span>
-                      <button type="button" className="btn-ghost text-xs" onClick={() => setSharingToFriend(false)}>Back</button>
-                    </div>
-                    {!dmFriends ? (
-                      <div className="text-xs dim" style={{ padding: 8 }}>Loading…</div>
-                    ) : dmFriends.length === 0 ? (
-                      <div className="text-xs dim" style={{ padding: 6 }}>No mutual friends yet.</div>
-                    ) : (
-                      <div className="col gap-4" style={{ maxHeight: 160, overflowY: 'auto' }}>
-                        {dmFriends.map((f) => (
-                          <button
-                            key={f._id}
-                            type="button"
-                            className="btn btn-ghost btn-sm btn-block"
-                            style={{ justifyContent: 'flex-start', gap: 8 }}
-                            disabled={busy}
-                            onClick={() => sendPostToFriend(f)}
-                          >
-                            <Avatar user={f} size={22} link={false} />
-                            <span className="truncate">{f.displayName || f.username}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
                 )}
                 {reporting && (
                   <form onSubmit={submitReport} style={{ padding: 4, minWidth: 210 }}>
@@ -428,7 +571,7 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
         </div>
       )}
 
-      <MediaGrid media={post.media} />
+      <MediaGrid media={post.media} post={post} onOpenPlayBox={openPlayBox} />
 
       <div className="post-actions" onClick={(e) => e.stopPropagation()}>
         <button className={`action-btn ${liked ? 'liked' : ''}`} onClick={toggleLike} aria-label="Like">

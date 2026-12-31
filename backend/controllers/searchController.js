@@ -114,19 +114,26 @@ export const search = asyncHandler(async (req, res) => {
  */
 export const explore = asyncHandler(async (req, res) => {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const safety = await getSafetySets(req.userId);
+  const hiddenMatch = safety.hiddenAuthorObjectIds.length
+    ? { author: { $nin: safety.hiddenAuthorObjectIds } }
+    : {};
+  const blockedCreatorMatch = safety.bilateralBlockedObjectIds.length
+    ? { _id: { $nin: safety.bilateralBlockedObjectIds } }
+    : {};
 
   const [trendingPosts, clips, creators, communities, tags] = await Promise.all([
-    Post.find({ visibility: 'public', isHidden: { $ne: true }, createdAt: { $gte: since } })
+    Post.find({ visibility: 'public', isHidden: { $ne: true }, ...hiddenMatch, createdAt: { $gte: since } })
       .sort({ 'counts.likes': -1, 'counts.comments': -1, createdAt: -1 })
       .limit(12)
       .populate(POST_POPULATE)
       .lean(),
-    Post.find({ visibility: 'public', isHidden: { $ne: true }, kind: 'clip' })
+    Post.find({ visibility: 'public', isHidden: { $ne: true }, ...hiddenMatch, kind: 'clip' })
       .sort({ createdAt: -1 })
       .limit(12)
       .populate(POST_POPULATE)
       .lean(),
-    User.find({ isSuspended: { $ne: true } })
+    User.find({ isSuspended: { $ne: true }, onboardingCompleted: { $ne: false }, ...blockedCreatorMatch })
       .sort({ reputation: -1, 'counts.followers': -1 })
       .limit(8)
       .select('username displayName avatar gamerId isCreator reputation counts bio platforms')
@@ -137,7 +144,7 @@ export const explore = asyncHandler(async (req, res) => {
       .select('name slug type emoji icon counts isOfficial')
       .lean(),
     Post.aggregate([
-      { $match: { visibility: 'public', isHidden: { $ne: true }, createdAt: { $gte: since }, tags: { $ne: [] } } },
+      { $match: { visibility: 'public', isHidden: { $ne: true }, ...hiddenMatch, createdAt: { $gte: since }, tags: { $ne: [] } } },
       { $unwind: '$tags' },
       { $group: { _id: '$tags', count: { $sum: 1 } } },
       { $sort: { count: -1 } },
@@ -150,7 +157,7 @@ export const explore = asyncHandler(async (req, res) => {
   // all-time so Explore isn't empty.
   let posts = trendingPosts;
   if (!posts.length) {
-    posts = await Post.find({ visibility: 'public', isHidden: { $ne: true } })
+    posts = await Post.find({ visibility: 'public', isHidden: { $ne: true }, ...hiddenMatch })
       .sort({ 'counts.likes': -1, createdAt: -1 })
       .limit(12)
       .populate(POST_POPULATE)

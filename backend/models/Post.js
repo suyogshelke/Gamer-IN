@@ -81,10 +81,10 @@ postSchema.pre('validate', function (next) {
   const hasMedia = Array.isArray(this.media) && this.media.length > 0;
   const hasAchievement = Boolean(this.achievement);
   if (!hasText && !hasMedia && !hasAchievement) {
-    return next(new Error('A post needs text, media, or an achievement'));
+    this.invalidate('content', 'A post needs text, media, or an achievement');
   }
   if (this.kind === 'clip' && !this.media.some((m) => m.type === 'video')) {
-    return next(new Error('A clip needs a video'));
+    this.invalidate('media', 'A clip needs a video');
   }
   next();
 });

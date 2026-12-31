@@ -233,31 +233,34 @@ const demoPosts = [
 ];
 
 // Real screenshots and clips for the demo posts, indexed 1:1 with demoPosts.
-// Steam "header" capsules are stable landscape promo art; the clips are Google's
-// public sample videos. Both load straight from their CDNs, so the demo shows
-// real media without shipping any binary files. Posts left blank fall back to
-// the game's cover art, and any URL that fails to load is hidden by <PostCard>.
+// Built-in H.264/AAC MP4 sample clips in multiple aspect ratios (16:9, 9:16
+// portrait reel, 1:1 square) live under /uploads/samples so clips always stream
+// cleanly offline or behind firewalls without broken third-party links.
 const HEADER = (appid) => `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`;
-const SAMPLE_CLIP = (name) =>
-  `https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/${name}`;
+const SAMPLE_CLIP = (name, w = 1280, h = 720) => ({
+  url: `/uploads/samples/${name}`,
+  width: w,
+  height: h,
+  duration: 12,
+});
 
 const demoPostMedia = [
-  { image: HEADER(1174180) },                                              // 0  RDR2
-  { clip: SAMPLE_CLIP('ForBiggerBlazes.mp4') },                            // 1  Valorant clutch (cover poster)
-  {},                                                                      // 2  BGMI (cover)
-  { image: HEADER(2322010) },                                             // 3  God of War Ragnarok
-  {},                                                                      // 4  Minecraft (cover)
-  { clip: SAMPLE_CLIP('ForBiggerJoyrides.mp4'), poster: HEADER(1245620) }, // 5  Elden Ring boss
-  { image: HEADER(1551360) },                                             // 6  Forza Horizon 5
-  { image: HEADER(730) },                                                 // 7  Counter-Strike 2
-  { image: HEADER(2050650) },                                             // 8  Resident Evil 4
-  {},                                                                      // 9  Free Fire (cover)
-  { clip: SAMPLE_CLIP('ForBiggerFun.mp4') },                               // 10 Zelda flying machine (cover poster)
-  { image: HEADER(271590) },                                              // 11 GTA V
-  { image: HEADER(1172470) },                                             // 12 Apex Legends
-  {},                                                                      // 13 Valorant (cover)
-  { image: HEADER(1091500) },                                             // 14 Cyberpunk 2077
-  { image: HEADER(252950) },                                              // 15 Rocket League
+  { image: HEADER(1174180) },                                                            // 0  RDR2
+  { clip: SAMPLE_CLIP('valorant-retake-16x9.mp4', 1280, 720) },                          // 1  Valorant clutch (16:9 landscape)
+  {},                                                                                    // 2  BGMI (cover)
+  { image: HEADER(2322010) },                                                           // 3  God of War Ragnarok
+  {},                                                                                    // 4  Minecraft (cover)
+  { clip: SAMPLE_CLIP('eldenring-boss-9x16.mp4', 720, 1280), poster: HEADER(1245620) },  // 5  Elden Ring boss (9:16 reel)
+  { image: HEADER(1551360) },                                                           // 6  Forza Horizon 5
+  { image: HEADER(730) },                                                               // 7  Counter-Strike 2
+  { image: HEADER(2050650) },                                                           // 8  Resident Evil 4
+  {},                                                                                    // 9  Free Fire (cover)
+  { clip: SAMPLE_CLIP('zelda-ultrahand-1x1.mp4', 720, 720) },                           // 10 Zelda flying machine (1:1 square)
+  { image: HEADER(271590) },                                                            // 11 GTA V
+  { image: HEADER(1172470) },                                                           // 12 Apex Legends
+  {},                                                                                    // 13 Valorant (cover)
+  { image: HEADER(1091500) },                                                           // 14 Cyberpunk 2077
+  { image: HEADER(252950) },                                                            // 15 Rocket League
 ];
 
 const demoComments = [
@@ -410,7 +413,14 @@ export async function seedDemoContent({ log = console.log } = {}) {
     const cover = coverBySlug.get(spec.game) || '';
     let media = [];
     if (m.clip) {
-      media = [{ url: m.clip, type: 'video', thumbnail: m.poster || cover || '', duration: 15 }];
+      media = [{
+        url: m.clip.url,
+        type: 'video',
+        thumbnail: m.poster || cover || '',
+        width: m.clip.width || 0,
+        height: m.clip.height || 0,
+        duration: m.clip.duration || 12,
+      }];
     } else {
       const img = m.image || cover;
       if (img) media = [{ url: img, type: 'image' }];
@@ -420,9 +430,11 @@ export async function seedDemoContent({ log = console.log } = {}) {
     const createdAt = daysAgoDate(spec.daysAgo);
     const existing = await Post.findOne({ author: author._id, content: spec.content });
     if (existing) {
-      // Backfill media into posts seeded before covers/clips existed, so a plain
-      // re-run (without --reset) still lights up Explore and profiles.
-      if (media.length && (!existing.media || existing.media.length === 0)) {
+      // Backfill media (or upgrade retired third-party sample URLs) cleanly.
+      const hasStaleSample = existing.media?.some((x) =>
+        String(x.url || '').includes('commondatastorage.googleapis.com')
+      );
+      if (media.length && (!existing.media || existing.media.length === 0 || hasStaleSample)) {
         existing.media = media;
         existing.kind = kind;
         await existing.save();

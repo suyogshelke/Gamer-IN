@@ -80,6 +80,9 @@ export const createPost = asyncHandler(async (req, res) => {
     // A video attachment makes it a clip unless the client said otherwise.
     const hasVideo = media.some((m) => m.type === 'video');
     const resolvedKind = kind || (hasVideo ? 'clip' : 'post');
+    if (resolvedKind === 'clip' && !hasVideo) {
+      throw ApiError.badRequest('A clip needs a video');
+    }
 
     const post = await Post.create({
       author: req.userId,

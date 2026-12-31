@@ -13,6 +13,7 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { getSafetySets, isBlockedBetween, areMutualFriends } from '../services/safetyService.js';
 import { emitToConversation, emitToUser } from '../services/socketService.js';
 import { searchPlatformUsers, normalizeUserSearchQuery } from '../services/userSearchService.js';
+import { assertCanViewPost } from '../services/feedService.js';
 
 function canonicalPair(a, b) {
   const ids = [String(a), String(b)].sort();
@@ -292,8 +293,10 @@ export const sendDirectMessage = asyncHandler(async (req, res) => {
   let sharedPost = null;
   if (sharedPostId) {
     if (!mongoose.isValidObjectId(sharedPostId)) throw ApiError.badRequest('Invalid post id');
-    sharedPost = await Post.findOne({ _id: sharedPostId, isHidden: { $ne: true } }).select('_id content kind').lean();
-    if (!sharedPost) throw ApiError.notFound('Shared post was not found');
+    sharedPost = await Post.findById(sharedPostId)
+      .select('_id content kind author visibility isHidden')
+      .lean();
+    await assertCanViewPost(sharedPost, req.userId, req.user?.role);
   }
 
   if (!content && !sharedPost) {

@@ -97,7 +97,19 @@ app.use(
   })
 );
 
-// --- Uploaded media --------------------------------------------------------
+// --- Uploaded & sample media ----------------------------------------------
+// Built-in multi-aspect sample clips (16:9, 9:16 reel, 1:1) tracked in repo.
+app.use(
+  '/uploads/samples',
+  express.static(path.join(env.rootDir, 'assets', 'samples'), {
+    maxAge: env.isProd ? '30d' : '1d',
+    fallthrough: true,
+    setHeaders: (res) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Accept-Ranges', 'bytes');
+    },
+  })
+);
 // Disk-backed uploads (single-host / Docker deployments).
 app.use(
   '/uploads',
@@ -106,6 +118,7 @@ app.use(
     fallthrough: true,
     setHeaders: (res) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Accept-Ranges', 'bytes');
     },
   })
 );

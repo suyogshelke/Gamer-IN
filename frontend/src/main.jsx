@@ -6,6 +6,7 @@ import { ThemeProvider } from './context/ThemeContext.jsx';
 import { AuthProvider } from './context/AuthContext.jsx';
 import { ToastProvider } from './context/ToastContext.jsx';
 import { SocketProvider } from './context/SocketContext.jsx';
+import { MediaViewerProvider } from './context/MediaViewerContext.jsx';
 import './styles/index.css';
 
 ReactDOM.createRoot(document.getElementById('root')).render(
@@ -15,7 +16,9 @@ ReactDOM.createRoot(document.getElementById('root')).render(
         <ToastProvider>
           <AuthProvider>
             <SocketProvider>
-              <App />
+              <MediaViewerProvider>
+                <App />
+              </MediaViewerProvider>
             </SocketProvider>
           </AuthProvider>
         </ToastProvider>

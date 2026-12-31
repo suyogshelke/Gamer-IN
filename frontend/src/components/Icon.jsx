@@ -281,6 +281,55 @@ const PATHS = {
       <path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01" strokeWidth="2.4" />
     </>
   ),
+  play: (
+    <path d="M7 5.5v13l11-6.5L7 5.5Z" fill="currentColor" strokeLinejoin="round" />
+  ),
+  pause: (
+    <>
+      <rect x="6.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+      <rect x="13.5" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+    </>
+  ),
+  volumeHigh: (
+    <>
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M18.5 5.8a9 9 0 0 1 0 12.4" />
+    </>
+  ),
+  volumeLow: (
+    <>
+      <path d="M11 5 6 9H3v6h3l5 4V5Z" />
+      <path d="M15.5 9a4.5 4.5 0 0 1 0 6" />
+    </>
+  ),
+  maximize: (
+    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+  ),
+  minimize: (
+    <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M10 14l-7 7" />
+  ),
+  download: (
+    <>
+      <path d="M12 4v11" />
+      <path d="m7.5 11.5 4.5 4.5 4.5-4.5" />
+      <path d="M4.5 19.5h15" />
+    </>
+  ),
+  chevronLeft: <path d="m15 5-7 7 7 7" />,
+  chevronRight: <path d="m9 5 7 7-7 7" />,
+  speed: (
+    <>
+      <path d="M12 14l4-4" />
+      <path d="M4.9 18.2a9 9 0 1 1 14.2 0" />
+    </>
+  ),
+  pip: (
+    <>
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <rect x="11.5" y="11" width="7" height="5.5" rx="1" fill="currentColor" stroke="none" />
+    </>
+  ),
 };
 
 export function Icon({ name, size = 18, className = '', strokeWidth = 1.75 }) {
