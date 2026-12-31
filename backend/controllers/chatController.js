@@ -12,6 +12,7 @@ import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getSafetySets, isBlockedBetween, areMutualFriends } from '../services/safetyService.js';
 import { emitToConversation, emitToUser } from '../services/socketService.js';
+import { searchPlatformUsers, normalizeUserSearchQuery } from '../services/userSearchService.js';
 
 function canonicalPair(a, b) {
   const ids = [String(a), String(b)].sort();
@@ -54,6 +55,34 @@ async function loadMutualFriendSet(userId) {
   }
   return mutual;
 }
+
+/** GET /api/chats/users?q=&limit=12 - indexed prefix search across active gamers. */
+export const searchChatUsers = asyncHandler(async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q : '';
+  const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 12));
+
+  if (!normalizeUserSearchQuery(q)) {
+    return res.json({ success: true, data: { items: [], meta: { cacheHit: false, tookMs: 0 } } });
+  }
+
+  const safety = await getSafetySets(req.userId);
+  const result = await searchPlatformUsers({
+    query: q,
+    viewerId: req.userId,
+    blockedIds: safety.bilateralBlockedIds,
+    limit,
+    excludeSelf: true,
+    cardOnly: true,
+  });
+
+  res.json({
+    success: true,
+    data: {
+      items: result.items,
+      meta: { cacheHit: result.cacheHit, tookMs: result.tookMs },
+    },
+  });
+});
 
 /** GET /api/chats/unread-count */
 export const getUnreadChatCount = asyncHandler(async (req, res) => {
@@ -347,6 +376,7 @@ export const markConversationRead = asyncHandler(async (req, res) => {
 
 export default {
   getUnreadChatCount,
+  searchChatUsers,
   listChats,
   openConversation,
   getConversationMessages,

@@ -1,5 +1,5 @@
 /** Single import point for every model. */
-export { default as User, USER_CARD_FIELDS } from './User.js';
+export { default as User, USER_CARD_FIELDS, buildUserSearchKeys } from './User.js';
 export { default as Game, GAME_CARD_FIELDS } from './Game.js';
 export { default as Post } from './Post.js';
 export { default as Comment } from './Comment.js';

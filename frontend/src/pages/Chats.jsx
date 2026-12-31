@@ -26,6 +26,8 @@ export default function Chats() {
 
   const [tab, setTab] = useState('dm'); // 'dm' | 'squads'
   const [filterQ, setFilterQ] = useState('');
+  const [userSearchResults, setUserSearchResults] = useState([]);
+  const [searchingUsers, setSearchingUsers] = useState(false);
   const [loadingList, setLoadingList] = useState(true);
   const [conversations, setConversations] = useState([]);
   const [friends, setFriends] = useState([]);
@@ -213,15 +215,61 @@ export default function Chats() {
       const res = await chatsApi.openWith(friendId);
       const conv = res.conversation;
       setShowNewDm(false);
+      setFilterQ('');
+      setUserSearchResults([]);
       setTab('dm');
       setActiveSquadId(null);
-      setActiveConvId(conv._id);
-      navigate(`/chats/${conv._id}`, { replace: true });
+      if (conv) {
+        setConversations((prev) => {
+          const rest = prev.filter((c) => String(c._id) !== String(conv._id));
+          return [conv, ...rest];
+        });
+        setActiveConvId(conv._id);
+        setCanReply(true);
+        navigate(`/chats/${conv._id}`, { replace: true });
+        setTimeout(() => chatInputRef.current?.focus(), 60);
+      }
       await loadInbox();
     } catch (err) {
       toast.error(err.message || 'Could not start chat');
     }
   };
+
+  // Debounced cancellable prefix search across all platform users in Direct Chats.
+  useEffect(() => {
+    const trimmed = filterQ.trim();
+    if (tab !== 'dm' || !trimmed) {
+      setUserSearchResults([]);
+      setSearchingUsers(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    setSearchingUsers(true);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await chatsApi.searchUsers(trimmed, { limit: 12 }, controller.signal);
+        if (!controller.signal.aborted) {
+          setUserSearchResults(res.items || []);
+        }
+      } catch (err) {
+        if (
+          !controller.signal.aborted &&
+          err?.name !== 'CanceledError' &&
+          err?.code !== 'ERR_CANCELED'
+        ) {
+          setUserSearchResults([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) setSearchingUsers(false);
+      }
+    }, 160);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [tab, filterQ]);
 
   const handleDraftChange = (val) => {
     setDraft(val);
@@ -276,6 +324,11 @@ export default function Chats() {
     const name = `${c.peer?.displayName || ''} ${c.peer?.username || ''}`.toLowerCase();
     return name.includes(q);
   });
+  const convPeerIds = new Set(filteredConvs.map((c) => String(c.peer?._id || '')));
+  const friendIdsSet = new Set(friends.map((f) => String(f._id)));
+  const discoveryUsers = q
+    ? userSearchResults.filter((u) => !convPeerIds.has(String(u._id)))
+    : [];
   const filteredSquads = squads.filter((s) => {
     if (!q) return true;
     const text = `${s.game?.title || ''} ${s.description || ''}`.toLowerCase();
@@ -314,13 +367,40 @@ export default function Chats() {
             </div>
 
             <div className="row gap-6">
-              <input
-                className="input grow"
-                style={{ padding: '7px 10px', fontSize: 13 }}
-                placeholder={tab === 'dm' ? 'Search chats…' : 'Search joined squads…'}
-                value={filterQ}
-                onChange={(e) => setFilterQ(e.target.value)}
-              />
+              <div style={{ position: 'relative', flex: 1 }}>
+                <input
+                  className="input grow"
+                  style={{ width: '100%', padding: '7px 28px 7px 10px', fontSize: 13 }}
+                  placeholder={tab === 'dm' ? 'Search gamers or chats…' : 'Search joined squads…'}
+                  value={filterQ}
+                  onChange={(e) => setFilterQ(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape' && filterQ) setFilterQ('');
+                  }}
+                />
+                {filterQ && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => setFilterQ('')}
+                    style={{
+                      position: 'absolute',
+                      right: 6,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'none',
+                      border: 0,
+                      color: 'var(--text-dim)',
+                      cursor: 'pointer',
+                      fontSize: 14,
+                      lineHeight: 1,
+                      padding: 4,
+                    }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
               {tab === 'dm' && (
                 <button
                   type="button"
@@ -365,12 +445,74 @@ export default function Chats() {
             {loadingList && <div className="text-sm dim center" style={{ padding: 24 }}>Loading…</div>}
 
             {!loadingList && tab === 'dm' && (
-              filteredConvs.length === 0 ? (
-                <div className="text-sm dim center" style={{ padding: 24 }}>
-                  Visit any gamer&apos;s profile and click <b>Chat</b>, or tap + to message a friend.
-                </div>
-              ) : (
-                filteredConvs.map((c) => {
+              <>
+                {q && (
+                  <>
+                    {(searchingUsers || discoveryUsers.length > 0) && (
+                      <div
+                        className="text-xs dim spread"
+                        style={{ padding: '8px 12px 4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em' }}
+                      >
+                        <span>People on GameRIN</span>
+                        {searchingUsers && <span>Searching…</span>}
+                      </div>
+                    )}
+                    {!searchingUsers && discoveryUsers.length === 0 && filteredConvs.length === 0 ? (
+                      <div className="text-sm dim center" style={{ padding: 20 }}>
+                        No gamers found matching &ldquo;{filterQ.trim()}&rdquo;.
+                      </div>
+                    ) : (
+                      discoveryUsers.map((u) => {
+                        const isFriend = friendIdsSet.has(String(u._id));
+                        return (
+                          <button
+                            key={`find-${u._id}`}
+                            type="button"
+                            className="notif"
+                            style={{ width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                            onClick={() => startFriendChat(u._id)}
+                          >
+                            <Avatar user={u} size={36} link={false} />
+                            <div className="grow" style={{ minWidth: 0 }}>
+                              <div className="spread gap-6">
+                                <span className="nowrap" style={{ fontWeight: 600, fontSize: 14 }}>
+                                  {u.displayName || u.username}
+                                </span>
+                                {isFriend ? (
+                                  <span className="chip" style={{ padding: '1px 7px', fontSize: 11 }}>
+                                    Friend
+                                  </span>
+                                ) : (
+                                  <span className="text-xs dim">Chat</span>
+                                )}
+                              </div>
+                              <div className="spread gap-6 mt-4">
+                                <span className="text-xs dim nowrap">
+                                  @{u.username}{u.level ? ` · Lv ${u.level}` : ''}
+                                </span>
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                    {filteredConvs.length > 0 && (
+                      <div
+                        className="text-xs dim"
+                        style={{ padding: '10px 12px 4px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.04em' }}
+                      >
+                        Recent Chats
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {!q && filteredConvs.length === 0 ? (
+                  <div className="text-sm dim center" style={{ padding: 24 }}>
+                    Type a name or username above to message anyone, or tap + for friends.
+                  </div>
+                ) : (
+                  filteredConvs.map((c) => {
                   const selected = String(c._id) === String(activeConvId);
                   return (
                     <button
@@ -410,7 +552,8 @@ export default function Chats() {
                     </button>
                   );
                 })
-              )
+                )}
+              </>
             )}
 
             {!loadingList && tab === 'squads' && (

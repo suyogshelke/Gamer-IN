@@ -23,6 +23,7 @@ import {
   SUSPENSION_REASONS,
   USER_ROLES,
 } from '../utils/constants.js';
+import { invalidateUserSearchCache } from '../services/userSearchService.js';
 
 async function recordModLog({
   actor,
@@ -482,6 +483,7 @@ export const suspendUser = asyncHandler(async (req, res) => {
   target.suspensionNote = cleanNote;
   target.tokenVersion = (target.tokenVersion || 0) + 1;
   await target.save({ validateBeforeSave: false });
+  invalidateUserSearchCache();
 
   await recordModLog({
     actor: req.userId,
@@ -516,6 +518,7 @@ export const unsuspendUser = asyncHandler(async (req, res) => {
   target.suspensionReason = '';
   target.suspensionNote = '';
   await target.save({ validateBeforeSave: false });
+  invalidateUserSearchCache();
 
   await recordModLog({
     actor: req.userId,

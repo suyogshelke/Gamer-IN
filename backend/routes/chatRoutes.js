@@ -18,6 +18,7 @@ const messageLimiter = rateLimit({
 router.use(protect);
 
 router.get('/', chat.listChats);
+router.get('/users', chat.searchChatUsers);
 router.get('/unread-count', chat.getUnreadChatCount);
 router.post('/with/:userId', chat.openConversation);
 router.get('/:id/messages', chat.getConversationMessages);

@@ -45,6 +45,9 @@ const userSchema = new Schema(
       match: [/^[a-z0-9_]+$/, 'Username can only contain letters, numbers and underscores'],
     },
     displayName: { type: String, trim: true, maxlength: 40, default: '' },
+    displayNameLower: { type: String, trim: true, default: '' },
+    /** Prefix-indexed tokens (username, displayNameLower, word tokens) for fast B-tree IXSCAN search. */
+    searchKeys: { type: [String], default: [] },
     email: {
       type: String,
       required: [true, 'Email is required'],
@@ -136,6 +139,7 @@ const userSchema = new Schema(
 // --- Indexes -----------------------------------------------------------
 userSchema.index({ reputation: -1 });
 userSchema.index({ isCreator: 1, reputation: -1 });
+userSchema.index({ searchKeys: 1, isSuspended: 1, onboardingCompleted: 1, reputation: -1 });
 userSchema.index({ username: 'text', displayName: 'text', bio: 'text' });
 
 // --- Virtuals ----------------------------------------------------------
@@ -176,6 +180,16 @@ userSchema.pre('save', async function (next) {
 
 userSchema.pre('save', function (next) {
   if (!this.displayName && this.username) this.displayName = this.username;
+  this.displayNameLower = String(this.displayName || this.username || '').trim().toLowerCase();
+  if (
+    this.isNew ||
+    this.isModified('username') ||
+    this.isModified('displayName') ||
+    !Array.isArray(this.searchKeys) ||
+    this.searchKeys.length === 0
+  ) {
+    this.searchKeys = buildUserSearchKeys(this.username, this.displayNameLower);
+  }
   next();
 });
 
@@ -239,6 +253,30 @@ userSchema.methods.toCardJSON = function () {
     level: levelProgress(this.reputation).level,
   };
 };
+
+/**
+ * Build lowercased prefix-searchable keys for O(log N) B-tree IXSCAN lookup
+ * (full username, full displayName, and word tokens split on spaces / _ / . / -).
+ */
+export function buildUserSearchKeys(username = '', displayName = '') {
+  const keys = new Set();
+  const uname = String(username || '').trim().toLowerCase();
+  const dname = String(displayName || '').trim().toLowerCase();
+
+  if (uname) {
+    keys.add(uname);
+    for (const part of uname.split(/[._-]+/)) {
+      if (part.length >= 2) keys.add(part);
+    }
+  }
+  if (dname) {
+    keys.add(dname);
+    for (const token of dname.split(/[\s._-]+/)) {
+      if (token.length >= 1) keys.add(token);
+    }
+  }
+  return [...keys].slice(0, 12);
+}
 
 /** Fields to select when a user is only being embedded, not shown in full. */
 export const USER_CARD_FIELDS = 'username displayName avatar gamerId isCreator reputation';

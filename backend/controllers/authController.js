@@ -7,6 +7,7 @@ import { signToken } from '../utils/token.js';
 import { generateUniqueGamerId } from '../utils/gamerId.js';
 import { escapeRegex } from '../utils/text.js';
 import { validatePasswordStrength } from '../utils/passwordPolicy.js';
+import { invalidateUserSearchCache } from '../services/userSearchService.js';
 import {
   sendPasswordResetOtp,
   sendAccountVerificationOtp,
@@ -190,6 +191,7 @@ export const register = asyncHandler(async (req, res) => {
     onboardingStep: 'profile_image',
     platforms: Array.isArray(platforms) ? platforms : [],
   });
+  invalidateUserSearchCache();
 
   const token = signToken(user);
   res.status(201).json({
@@ -387,6 +389,7 @@ export const completeOnboardingProfile = asyncHandler(async (req, res) => {
   user.onboardingStep = 'profile_image';
 
   await user.save();
+  invalidateUserSearchCache();
   const refreshed = await User.findById(user._id).select('+password');
   const token = signToken(refreshed);
 
@@ -502,6 +505,7 @@ export const changePassword = asyncHandler(async (req, res) => {
   user.password = newPassword;
   user.tokenVersion = (user.tokenVersion || 0) + 1;
   await user.save();
+  invalidateUserSearchCache();
 
   res.json({ success: true, data: { token: signToken(user) } });
 });
@@ -588,6 +592,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
   user.resetPasswordOtpExpire = undefined;
   user.resetPasswordOtpAttempts = 0;
   await user.save();
+  invalidateUserSearchCache();
 
   res.json({
     success: true,

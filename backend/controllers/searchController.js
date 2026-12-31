@@ -4,6 +4,7 @@ import { getPagination, buildPage } from '../utils/paginate.js';
 import { escapeRegex } from '../utils/text.js';
 import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
 import { getSafetySets } from '../services/safetyService.js';
+import { searchPlatformUsers } from '../services/userSearchService.js';
 
 /**
  * GET /api/search?q=&type=all|gamers|games|communities|posts
@@ -13,7 +14,7 @@ import { getSafetySets } from '../services/safetyService.js';
  * whole tokens. The query is escaped before it reaches the RegExp.
  */
 export const search = asyncHandler(async (req, res) => {
-  const q = String(req.query.q || '').trim();
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
   const type = req.query.type || 'all';
   const limit = Math.min(20, Math.max(1, parseInt(req.query.limit, 10) || 8));
 
@@ -30,16 +31,14 @@ export const search = asyncHandler(async (req, res) => {
 
   const [gamers, games, communities, posts] = await Promise.all([
     wants('gamers')
-      ? User.find({
-          isSuspended: { $ne: true },
-          onboardingCompleted: { $ne: false },
-          ...(safety.bilateralBlockedObjectIds.length ? { _id: { $nin: safety.bilateralBlockedObjectIds } } : {}),
-          $or: [{ username: rx }, { displayName: rx }, { gamerId: rx }],
-        })
-          .select('username displayName avatar gamerId isCreator reputation counts bio platforms')
-          .sort({ reputation: -1 })
-          .limit(limit)
-          .lean()
+      ? searchPlatformUsers({
+          query: q,
+          viewerId: req.userId || null,
+          blockedIds: safety.bilateralBlockedIds,
+          limit,
+          excludeSelf: false,
+          cardOnly: false,
+        }).then((r) => r.items)
       : [],
     wants('games')
       ? Game.find({ $or: [{ title: rx }, { shortName: rx }, { developer: rx }] })

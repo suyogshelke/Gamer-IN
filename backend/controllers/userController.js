@@ -23,6 +23,7 @@ import {
   OAuthExchange,
 } from '../models/index.js';
 import { getSafetySets, isBlockedBetween } from '../services/safetyService.js';
+import { invalidateUserSearchCache } from '../services/userSearchService.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
@@ -190,6 +191,7 @@ export const updateProfile = asyncHandler(async (req, res) => {
   }
 
   await user.save();
+  if (displayName !== undefined) invalidateUserSearchCache();
   await user.populate([
     { path: 'favoriteGames', select: 'title slug shortName cover platforms genres' },
     { path: 'currentlyPlaying.game', select: 'title slug shortName cover platforms' },
@@ -215,6 +217,7 @@ export const updateAvatar = asyncHandler(async (req, res) => {
     user.onboardingStep = 'cover_image';
   }
   await user.save();
+  invalidateUserSearchCache();
   if (previous) await removeUpload(previous);
 
   res.json({ success: true, data: { avatar: user.avatar, onboardingStep: user.onboardingStep } });

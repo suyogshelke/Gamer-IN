@@ -160,6 +160,7 @@ export const squadsApi = {
 // --- Direct Messages / Chats -----------------------------------------------
 export const chatsApi = {
   list: () => api.get('/chats'),
+  searchUsers: (q, params, signal) => api.get('/chats/users', { params: { q, ...params }, signal }),
   unreadCount: () => api.get('/chats/unread-count'),
   openWith: (userId) => api.post(`/chats/with/${userId}`),
   messages: (conversationId, params) => api.get(`/chats/${conversationId}/messages`, { params }),
