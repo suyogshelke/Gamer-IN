@@ -8,6 +8,7 @@ import { extractMentions } from '../utils/text.js';
 import { COMMENT_POPULATE, decorateComments, assertCanViewPost } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
+import { getSafetySets, isBlockedBetween } from '../services/safetyService.js';
 
 /**
  * GET /api/posts/:postId/comments
@@ -22,7 +23,12 @@ export const getComments = asyncHandler(async (req, res) => {
   await assertCanViewPost(post, req.userId, req.user?.role);
 
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 20 });
-  const filter = { post: postId, parent: null };
+  const safety = await getSafetySets(req.userId);
+  const filter = {
+    post: postId,
+    parent: null,
+    ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
+  };
 
   const [comments, total] = await Promise.all([
     Comment.find(filter)
@@ -37,7 +43,10 @@ export const getComments = asyncHandler(async (req, res) => {
   // One query for every reply on this page rather than one per parent.
   const parentIds = comments.map((c) => c._id);
   const replies = parentIds.length
-    ? await Comment.find({ parent: { $in: parentIds } })
+    ? await Comment.find({
+        parent: { $in: parentIds },
+        ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
+      })
         .sort({ createdAt: 1 })
         .populate(COMMENT_POPULATE)
         .lean()
@@ -79,6 +88,9 @@ export const createComment = asyncHandler(async (req, res) => {
     if (!parentComment) throw ApiError.notFound('The comment you replied to no longer exists');
     if (String(parentComment.post) !== String(postId)) {
       throw ApiError.badRequest('That comment belongs to a different post');
+    }
+    if (await isBlockedBetween(req.userId, parentComment.author)) {
+      throw ApiError.forbidden('You cannot reply to this user');
     }
     // Only one level of nesting - a reply to a reply attaches to the same parent.
     if (parentComment.parent) parentComment = await Comment.findById(parentComment.parent);

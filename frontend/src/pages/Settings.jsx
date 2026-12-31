@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
@@ -47,6 +47,36 @@ export default function Settings() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [safety, setSafety] = useState({ blocked: [], muted: [] });
+  const [safetyLoading, setSafetyLoading] = useState(true);
+
+  useEffect(() => {
+    usersApi
+      .safety()
+      .then((res) => setSafety({ blocked: res.blocked || [], muted: res.muted || [] }))
+      .catch(() => {})
+      .finally(() => setSafetyLoading(false));
+  }, []);
+
+  const unblock = async (u) => {
+    try {
+      await usersApi.unblock(u._id);
+      setSafety((s) => ({ ...s, blocked: s.blocked.filter((x) => x._id !== u._id) }));
+      toast.info(`Unblocked @${u.username}`);
+    } catch (err) {
+      toast.error(err.message || 'Could not unblock');
+    }
+  };
+
+  const unmute = async (u) => {
+    try {
+      await usersApi.unmute(u._id);
+      setSafety((s) => ({ ...s, muted: s.muted.filter((x) => x._id !== u._id) }));
+      toast.info(`Unmuted @${u.username}`);
+    } catch (err) {
+      toast.error(err.message || 'Could not unmute');
+    }
+  };
 
   const toggle = (key, val) => setForm((f) => ({
     ...f,
@@ -264,6 +294,62 @@ export default function Settings() {
             ))}
           </div>
           <AccountVerifyPanel compact />
+        </Section>
+
+        <Section title="Blocked & muted accounts" desc="Manage accounts you have blocked or muted from your feeds.">
+          {safetyLoading ? (
+            <div className="text-sm dim">Loading…</div>
+          ) : (
+            <div className="col gap-12">
+              <div>
+                <div className="text-xs dim mb-6" style={{ fontWeight: 600 }}>Blocked ({safety.blocked.length})</div>
+                {safety.blocked.length === 0 ? (
+                  <div className="text-xs dim">No blocked accounts.</div>
+                ) : (
+                  <div className="col gap-8">
+                    {safety.blocked.map((u) => (
+                      <div key={u._id} className="spread gap-8">
+                        <div className="row gap-8">
+                          <Avatar user={u} size={30} />
+                          <div>
+                            <div className="text-sm" style={{ fontWeight: 600 }}>{u.displayName || u.username}</div>
+                            <div className="text-xs dim">@{u.username}</div>
+                          </div>
+                        </div>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => unblock(u)}>
+                          Unblock
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="text-xs dim mb-6" style={{ fontWeight: 600 }}>Muted ({safety.muted.length})</div>
+                {safety.muted.length === 0 ? (
+                  <div className="text-xs dim">No muted accounts.</div>
+                ) : (
+                  <div className="col gap-8">
+                    {safety.muted.map((u) => (
+                      <div key={u._id} className="spread gap-8">
+                        <div className="row gap-8">
+                          <Avatar user={u} size={30} />
+                          <div>
+                            <div className="text-sm" style={{ fontWeight: 600 }}>{u.displayName || u.username}</div>
+                            <div className="text-xs dim">@{u.username}</div>
+                          </div>
+                        </div>
+                        <button type="button" className="btn btn-outline btn-sm" onClick={() => unmute(u)}>
+                          Unmute
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </Section>
 
         <Section title="Change password">

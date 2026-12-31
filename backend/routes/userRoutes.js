@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { body } from 'express-validator';
 import * as users from '../controllers/userController.js';
 import * as follows from '../controllers/followController.js';
+import * as safety from '../controllers/safetyController.js';
 import { protect, optionalAuth } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
 import { uploadAvatar, uploadBanner, validateUploadedMedia } from '../middleware/upload.js';
@@ -25,6 +26,7 @@ router.put('/me', protect, profileRules, validate, users.updateProfile);
 router.put('/me/avatar', protect, uploadAvatar, validateUploadedMedia('avatars'), users.updateAvatar);
 router.put('/me/banner', protect, uploadBanner, validateUploadedMedia('banners'), users.updateBanner);
 router.get('/me/bookmarks', protect, users.getMySavedPosts);
+router.get('/me/safety', protect, safety.getMySafety);
 router.delete('/me', protect, users.deleteMyAccount);
 
 // Gaming identity
@@ -33,9 +35,13 @@ router.delete('/me/favorites/:gameId', protect, users.removeFavoriteGame);
 router.put('/me/currently-playing', protect, users.setCurrentlyPlaying);
 router.delete('/me/currently-playing', protect, users.clearCurrentlyPlaying);
 
-// --- Follow graph (by id, because it acts on a specific user record) -----
+// --- Follow & safety graph (by id) --------------------------------------
 router.post('/:id/follow', protect, follows.followUser);
 router.delete('/:id/follow', protect, follows.unfollowUser);
+router.post('/:id/block', protect, safety.blockUser);
+router.delete('/:id/block', protect, safety.unblockUser);
+router.post('/:id/mute', protect, safety.muteUser);
+router.delete('/:id/mute', protect, safety.unmuteUser);
 
 // --- Public profile reads (by username, because that's what URLs show) ---
 router.get('/:username', optionalAuth, users.getProfile);

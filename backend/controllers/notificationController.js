@@ -2,6 +2,7 @@ import { Notification } from '../models/index.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import ApiError from '../utils/ApiError.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
+import { getSafetySets } from '../services/safetyService.js';
 
 const POPULATE = [
   { path: 'actor', select: 'username displayName avatar gamerId isCreator' },
@@ -15,8 +16,14 @@ const POPULATE = [
 /** GET /api/notifications  ?unread=true */
 export const listNotifications = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 25 });
+  const safety = await getSafetySets(req.userId);
 
-  const filter = { recipient: req.userId };
+  const filter = {
+    recipient: req.userId,
+    ...(safety.hiddenAuthorObjectIds.length
+      ? { $or: [{ actor: null }, { actor: { $nin: safety.hiddenAuthorObjectIds } }] }
+      : {}),
+  };
   if (req.query.unread === 'true') filter.read = false;
 
   const [items, total, unread] = await Promise.all([
@@ -27,7 +34,13 @@ export const listNotifications = asyncHandler(async (req, res) => {
       .populate(POPULATE)
       .lean(),
     Notification.countDocuments(filter),
-    Notification.countDocuments({ recipient: req.userId, read: false }),
+    Notification.countDocuments({
+      recipient: req.userId,
+      read: false,
+      ...(safety.hiddenAuthorObjectIds.length
+        ? { $or: [{ actor: null }, { actor: { $nin: safety.hiddenAuthorObjectIds } }] }
+        : {}),
+    }),
   ]);
 
   res.json({ success: true, data: { ...buildPage({ items, total, page, limit }), unread } });
@@ -35,7 +48,14 @@ export const listNotifications = asyncHandler(async (req, res) => {
 
 /** GET /api/notifications/unread-count - polled by the sidebar badge. */
 export const getUnreadCount = asyncHandler(async (req, res) => {
-  const unread = await Notification.countDocuments({ recipient: req.userId, read: false });
+  const safety = await getSafetySets(req.userId);
+  const unread = await Notification.countDocuments({
+    recipient: req.userId,
+    read: false,
+    ...(safety.hiddenAuthorObjectIds.length
+      ? { $or: [{ actor: null }, { actor: { $nin: safety.hiddenAuthorObjectIds } }] }
+      : {}),
+  });
   res.json({ success: true, data: { unread } });
 });
 

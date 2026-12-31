@@ -7,6 +7,7 @@ import { escapeRegex } from '../utils/text.js';
 import { COMMUNITY_TYPES, PLATFORMS, GENRES, POST_KINDS, REPUTATION } from '../utils/constants.js';
 import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
+import { getSafetySets } from '../services/safetyService.js';
 
 /**
  * GET /api/communities
@@ -116,8 +117,13 @@ export const getCommunity = asyncHandler(async (req, res) => {
 export const getCommunityPosts = asyncHandler(async (req, res) => {
   const community = await findCommunity(req.params.slug);
   const { page, limit, skip } = getPagination(req.query);
+  const safety = await getSafetySets(req.userId);
 
-  const filter = { community: community._id, isHidden: { $ne: true } };
+  const filter = {
+    community: community._id,
+    isHidden: { $ne: true },
+    ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
+  };
   if (req.query.kind && POST_KINDS.includes(req.query.kind)) filter.kind = req.query.kind;
   const sortSpec =
     req.query.sort === 'top'

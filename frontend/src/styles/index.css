@@ -1118,6 +1118,19 @@ button.notif:last-child { border-bottom: none; }
 }
 .stat-card-value { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.1; margin-top: 6px; }
 
+/* Chats two-pane layout */
+.chat-layout {
+  display: grid;
+  grid-template-columns: minmax(250px, 310px) 1fr;
+  min-height: 72vh;
+  overflow: hidden;
+}
+.chat-layout > aside { border-right: 1px solid var(--border); }
+@media (max-width: 760px) {
+  .chat-layout { grid-template-columns: 1fr; min-height: auto; }
+  .chat-layout > aside { border-right: none; border-bottom: 1px solid var(--border); max-height: 300px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body::before, body::after, .fade-in, .toast, .toast-progress, .nav-badge, .level-fill::after, .action-btn.liked .ico {
     animation: none !important;

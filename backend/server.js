@@ -1,4 +1,5 @@
 import fs from 'fs';
+import http from 'http';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -15,6 +16,8 @@ import notFound from './middleware/notFound.js';
 import errorHandler from './middleware/errorHandler.js';
 import sanitizeRequest from './middleware/sanitize.js';
 import ApiError from './utils/ApiError.js';
+import { initSocketServer } from './services/socketService.js';
+import { expireStaleSquads } from './controllers/squadController.js';
 
 const app = express();
 
@@ -40,7 +43,7 @@ app.use(
         fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
         imgSrc: ["'self'", 'https:', 'data:', 'blob:'],
         mediaSrc: ["'self'", 'https:', 'data:', 'blob:'],
-        connectSrc: ["'self'", 'https:'],
+        connectSrc: ["'self'", 'https:', 'ws:', 'wss:'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'none'"],
@@ -155,13 +158,22 @@ app.use(errorHandler);
 async function start() {
   await connectDB();
 
-  const server = app.listen(env.port, () => {
+  const httpServer = http.createServer(app);
+  initSocketServer(httpServer);
+
+  const server = httpServer.listen(env.port, () => {
     console.log(`[GameRIN] API listening on http://localhost:${env.port}  (${env.nodeEnv})`);
     console.log(`[GameRIN] Allowed client origins: ${env.clientOrigins.join(', ')}`);
   });
 
+  const expiryTimer = setInterval(() => {
+    expireStaleSquads().catch((err) => console.warn('[GameRIN] Squad expiry check failed:', err.message));
+  }, 60_000);
+  expiryTimer.unref();
+
   const shutdown = async (signal) => {
     console.log(`\n[GameRIN] ${signal} received - shutting down`);
+    clearInterval(expiryTimer);
     server.close(async () => {
       await mongoose.connection.close();
       process.exit(0);

@@ -19,13 +19,14 @@ const VERB = {
   community_post: 'posted in your community',
   squad_invite: 'invited you to their squad',
   squad_join: 'joined your squad',
+  squad_kicked: 'removed you from their squad',
   achievement: 'Achievement unlocked!',
 };
 
 function notifTarget(n) {
   if (n.type === 'follow' && n.actor) return `/u/${n.actor.username}`;
   if (n.type === 'achievement') return '/achievements';
-  if (n.type === 'squad_invite' || n.type === 'squad_join') return '/squads';
+  if (n.type === 'squad_invite' || n.type === 'squad_join' || n.type === 'squad_kicked') return '/squads';
   if (n.type === 'community_post' && n.community) return `/communities/${n.community.slug}`;
   if (n.post) return `/post/${n.post._id}`;
   return null;

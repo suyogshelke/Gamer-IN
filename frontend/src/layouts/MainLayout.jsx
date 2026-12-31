@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { searchApi, notificationsApi } from '../services/endpoints.js';
+import { useSocket } from '../context/SocketContext.jsx';
+import { searchApi } from '../services/endpoints.js';
 import { useDebounce } from '../hooks/useAsync.js';
 import Avatar from '../components/Avatar.jsx';
 import Icon from '../components/Icon.jsx';
@@ -114,19 +115,16 @@ function TopSearch() {
 
 export default function MainLayout() {
   const { user, isAuthed, logout } = useAuth();
+  const { unreadNotifs: unread, unreadChats, refreshCounts } = useSocket();
   const navigate = useNavigate();
   const location = useLocation();
-  const [unread, setUnread] = useState(0);
 
-  // Poll the unread badge while signed in.
   useEffect(() => {
-    if (!isAuthed) { setUnread(0); return; }
-    let active = true;
-    const poll = () => notificationsApi.unreadCount().then((d) => active && setUnread(d.unread || 0)).catch(() => {});
-    poll();
-    const t = setInterval(poll, 30000);
-    return () => { active = false; clearInterval(t); };
-  }, [isAuthed, location.pathname]);
+    if (!isAuthed) return;
+    refreshCounts();
+    const t = setInterval(refreshCounts, 30000);
+    return () => clearInterval(t);
+  }, [isAuthed, location.pathname, refreshCounts]);
 
   const onLogout = async () => {
     await logout();
@@ -148,6 +146,13 @@ export default function MainLayout() {
               <span>{item.label}</span>
             </NavLink>
           ))}
+          {isAuthed && (
+            <NavLink to="/chats" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <span className="ico"><Icon name="chat" size={18} /></span>
+              <span>Chats</span>
+              {unreadChats > 0 && <span className="nav-badge">{unreadChats > 99 ? '99+' : unreadChats}</span>}
+            </NavLink>
+          )}
           {isAuthed && (
             <NavLink to="/notifications" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
               <span className="ico"><Icon name="bell" size={18} /></span>
@@ -197,8 +202,8 @@ export default function MainLayout() {
 
       <nav className="mobile-nav">
         <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Home"><Icon name="home" size={20} /></NavLink>
-        <NavLink to="/explore" className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Explore"><Icon name="flame" size={20} /></NavLink>
-        <NavLink to="/games" className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Games"><Icon name="gamepad" size={20} /></NavLink>
+        <NavLink to="/squads" className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Squad Up"><Icon name="squad" size={20} /></NavLink>
+        <NavLink to={isAuthed ? '/chats' : '/explore'} className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Chats"><Icon name="chat" size={20} /></NavLink>
         <NavLink to="/search" className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Search"><Icon name="search" size={20} /></NavLink>
         <NavLink to={isAuthed ? '/profile' : '/login'} className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Profile"><Icon name="user" size={20} /></NavLink>
       </nav>

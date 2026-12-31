@@ -17,6 +17,7 @@ import Profile from './pages/Profile.jsx';
 import UserProfile from './pages/UserProfile.jsx';
 import PostDetails from './pages/PostDetails.jsx';
 import Notifications from './pages/Notifications.jsx';
+import Chats from './pages/Chats.jsx';
 import Saved from './pages/Saved.jsx';
 import OwnerPortal from './pages/OwnerPortal.jsx';
 import Settings from './pages/Settings.jsx';
@@ -120,6 +121,8 @@ export default function App() {
           <Route path="/saved" element={<RequireAuth><Saved /></RequireAuth>} />
 
           <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+          <Route path="/chats" element={<RequireAuth><Chats /></RequireAuth>} />
+          <Route path="/chats/:id" element={<RequireAuth><Chats /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
           <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
 

@@ -28,6 +28,7 @@ import {
 } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
+import { getSafetySets } from '../services/safetyService.js';
 
 /** Turn uploaded files into the media sub-documents we store on the post. */
 function buildMedia(files = []) {
@@ -144,15 +145,21 @@ export const getFeed = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const viewerId = req.userId;
 
-  const [followingIds, communityIds] = await Promise.all([
+  const [followingIds, communityIds, safety] = await Promise.all([
     getFollowingIds(viewerId),
     getMemberCommunityIds(viewerId),
+    getSafetySets(viewerId),
   ]);
 
-  const authorIds = [...followingIds, new mongoose.Types.ObjectId(viewerId)];
+  const hiddenSet = safety.hiddenAuthorIds;
+  const authorIds = [
+    ...followingIds.filter((id) => !hiddenSet.has(String(id))),
+    new mongoose.Types.ObjectId(viewerId),
+  ];
 
   const filter = {
     isHidden: { $ne: true },
+    ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
     $or: [
       { author: { $in: authorIds }, visibility: { $in: ['public', 'followers'] } },
       { author: viewerId },
@@ -170,7 +177,12 @@ export const getFeed = asyncHandler(async (req, res) => {
 
   // Empty-feed fallback for new users.
   if (!posts.length && page === 1 && followingIds.length === 0) {
-    items = await Post.find({ visibility: 'public', isHidden: { $ne: true } })
+    const fallbackFilter = {
+      visibility: 'public',
+      isHidden: { $ne: true },
+      ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
+    };
+    items = await Post.find(fallbackFilter)
       .sort({ 'counts.likes': -1, createdAt: -1 })
       .limit(limit)
       .populate(POST_POPULATE)
@@ -200,8 +212,13 @@ export const getFeed = asyncHandler(async (req, res) => {
 export const listPosts = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query);
   const { kind, platform, tag, sort = 'new' } = req.query;
+  const safety = await getSafetySets(req.userId);
 
-  const filter = { visibility: 'public', isHidden: { $ne: true } };
+  const filter = {
+    visibility: 'public',
+    isHidden: { $ne: true },
+    ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
+  };
   if (kind && POST_KINDS.includes(kind)) filter.kind = kind;
   if (platform && PLATFORMS.includes(platform)) filter.platform = platform;
   if (tag) filter.tags = String(tag).toLowerCase();

@@ -50,6 +50,13 @@ export const NAV_ITEMS = [
   { to: '/achievements', icon: 'trophy', label: 'Achievements' },
 ];
 
+export const SQUAD_DURATIONS = [
+  { hours: 1, label: '1 hour' },
+  { hours: 2, label: '2 hours' },
+  { hours: 3, label: '3 hours (Default)' },
+  { hours: 6, label: '6 hours' },
+];
+
 // Deterministic gradient for a game/community cover based on its name, so the
 // same title always gets the same colours without needing image assets.
 const GRADIENTS = [

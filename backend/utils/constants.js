@@ -41,6 +41,7 @@ export const NOTIFICATION_TYPES = [
   'mention',
   'squad_invite',
   'squad_join',
+  'squad_kicked',
   'system',
 ];
 

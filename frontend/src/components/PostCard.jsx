@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar.jsx';
 import Icon, { PlatformIcon } from './Icon.jsx';
-import { postsApi, reportsApi } from '../services/endpoints.js';
+import { postsApi, reportsApi, usersApi, chatsApi } from '../services/endpoints.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { timeAgo, compactNumber, linkifyParts, mediaUrl } from '../utils/format.js';
@@ -78,6 +78,8 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
   const [reporting, setReporting] = useState(false);
   const [reportReason, setReportReason] = useState('');
   const [reportDetails, setReportDetails] = useState('');
+  const [sharingToFriend, setSharingToFriend] = useState(false);
+  const [dmFriends, setDmFriends] = useState(null);
 
   const author = post.author || {};
   const isOwn = post.isOwn || (user && String(author._id) === String(user._id));
@@ -176,6 +178,65 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
     }
   };
 
+  const openShareToFriend = async () => {
+    setSharingToFriend(true);
+    setReporting(false);
+    if (!dmFriends) {
+      try {
+        const res = await chatsApi.list();
+        setDmFriends(res.friends || []);
+      } catch {
+        setDmFriends([]);
+      }
+    }
+  };
+
+  const sendPostToFriend = async (friend) => {
+    setBusy(true);
+    try {
+      const { conversation } = await chatsApi.openWith(friend._id);
+      await chatsApi.send(conversation._id, { sharedPostId: post._id });
+      toast.success(`Sent to @${friend.username}`);
+      setSharingToFriend(false);
+      setMenuOpen(false);
+    } catch (err) {
+      toast.error(err.message || 'Could not send post');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const muteAuthor = async () => {
+    if (!author._id) return;
+    setBusy(true);
+    try {
+      await usersApi.mute(author._id);
+      toast.info(`Muted @${author.username}`);
+      setMenuOpen(false);
+      onDelete?.(post._id);
+    } catch (err) {
+      toast.error(err.message || 'Could not mute user');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const blockAuthor = async () => {
+    if (!author._id) return;
+    if (!confirm(`Block @${author.username}? You won't see each other's posts or interact.`)) return;
+    setBusy(true);
+    try {
+      await usersApi.block(author._id);
+      toast.info(`Blocked @${author.username}`);
+      setMenuOpen(false);
+      onDelete?.(post._id);
+    } catch (err) {
+      toast.error(err.message || 'Could not block user');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const goToPost = (e) => {
     if (detail) return;
     // Don't hijack clicks on links, buttons, media.
@@ -210,7 +271,7 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
               className="btn-icon btn-ghost"
               title="More"
               aria-label="Post options"
-              onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); setReporting(false); }}
+              onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); setReporting(false); setSharingToFriend(false); }}
             >
               <Icon name="dots" size={16} />
             </button>
@@ -231,11 +292,54 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
                     </button>
                   </>
                 )}
-                {!isOwn && !reporting && (
-                  <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
-                    onClick={() => setReporting(true)}>
-                    <Icon name="flag" size={14} /> Report
-                  </button>
+                {!isOwn && !reporting && !sharingToFriend && (
+                  <>
+                    <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
+                      onClick={openShareToFriend}>
+                      <Icon name="chat" size={14} /> Send to friend
+                    </button>
+                    <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
+                      onClick={muteAuthor} disabled={busy}>
+                      <Icon name="mute" size={14} /> Mute @{author.username}
+                    </button>
+                    <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start', color: 'var(--danger)' }}
+                      onClick={blockAuthor} disabled={busy}>
+                      <Icon name="ban" size={14} /> Block @{author.username}
+                    </button>
+                    <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
+                      onClick={() => setReporting(true)}>
+                      <Icon name="flag" size={14} /> Report
+                    </button>
+                  </>
+                )}
+                {sharingToFriend && (
+                  <div style={{ padding: 6, minWidth: 205 }}>
+                    <div className="spread mb-6">
+                      <span className="text-xs dim">Send to mutual friend</span>
+                      <button type="button" className="btn-ghost text-xs" onClick={() => setSharingToFriend(false)}>Back</button>
+                    </div>
+                    {!dmFriends ? (
+                      <div className="text-xs dim" style={{ padding: 8 }}>Loading…</div>
+                    ) : dmFriends.length === 0 ? (
+                      <div className="text-xs dim" style={{ padding: 6 }}>No mutual friends yet.</div>
+                    ) : (
+                      <div className="col gap-4" style={{ maxHeight: 160, overflowY: 'auto' }}>
+                        {dmFriends.map((f) => (
+                          <button
+                            key={f._id}
+                            type="button"
+                            className="btn btn-ghost btn-sm btn-block"
+                            style={{ justifyContent: 'flex-start', gap: 8 }}
+                            disabled={busy}
+                            onClick={() => sendPostToFriend(f)}
+                          >
+                            <Avatar user={f} size={22} link={false} />
+                            <span className="truncate">{f.displayName || f.username}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
                 {reporting && (
                   <form onSubmit={submitReport} style={{ padding: 4, minWidth: 210 }}>

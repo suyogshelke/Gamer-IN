@@ -1,5 +1,6 @@
 import ApiError from '../utils/ApiError.js';
 import { Follow, Like, Bookmark, CommunityMember } from '../models/index.js';
+import { isBlockedBetween } from './safetyService.js';
 import { USER_CARD_FIELDS } from '../models/User.js';
 import { GAME_CARD_FIELDS } from '../models/Game.js';
 import { COMMUNITY_CARD_FIELDS } from '../models/Community.js';
@@ -135,6 +136,10 @@ export async function assertCanViewPost(post, viewerId = null, viewerRole = null
   const isAdmin = viewerRole === 'admin';
 
   if (post.isHidden && !isOwner && !isAdmin) {
+    throw ApiError.notFound('Post not found');
+  }
+
+  if (viewerId && !isOwner && (await isBlockedBetween(viewerId, authorId))) {
     throw ApiError.notFound('Post not found');
   }
 

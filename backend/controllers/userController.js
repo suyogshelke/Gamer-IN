@@ -14,9 +14,15 @@ import {
   Notification,
   Report,
   Squad,
+  SquadMessage,
+  Conversation,
+  DirectMessage,
+  Block,
+  Mute,
   OtpChallenge,
   OAuthExchange,
 } from '../models/index.js';
+import { getSafetySets, isBlockedBetween } from '../services/safetyService.js';
 import ApiError from '../utils/ApiError.js';
 import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
@@ -67,19 +73,39 @@ export const getProfile = asyncHandler(async (req, res) => {
 
   let isFollowing = false;
   let followsYou = false;
+  let isBlocked = false;
+  let isMuted = false;
+
   if (viewerId && !isSelf) {
-    const [a, b] = await Promise.all([
+    const [a, b, safety] = await Promise.all([
       Follow.exists({ follower: viewerId, following: user._id }),
       Follow.exists({ follower: user._id, following: viewerId }),
+      getSafetySets(viewerId),
     ]);
+    if (safety.blockedByIds.has(String(user._id))) {
+      throw ApiError.notFound('No gamer found with that username');
+    }
     isFollowing = Boolean(a);
     followsYou = Boolean(b);
+    isBlocked = safety.blockedIds.has(String(user._id));
+    isMuted = safety.mutedIds.has(String(user._id));
   }
+
+  const isFriend = Boolean(isFollowing && followsYou);
 
   res.json({
     success: true,
     data: {
-      user: { ...user.toPublicJSON(), isFollowing, followsYou, isSelf },
+      user: {
+        ...user.toPublicJSON(),
+        isFollowing,
+        followsYou,
+        isFriend,
+        canMessage: isFriend && !isBlocked,
+        isBlocked,
+        isMuted,
+        isSelf,
+      },
     },
   });
 });
@@ -96,11 +122,15 @@ export const getUserPosts = asyncHandler(async (req, res) => {
 
   const viewerId = req.userId;
   const isSelf = Boolean(viewerId && String(viewerId) === String(user._id));
+  const { page, limit, skip } = getPagination(req.query);
+
+  if (viewerId && !isSelf && (await isBlockedBetween(viewerId, user._id))) {
+    return res.json({ success: true, data: buildPage({ items: [], total: 0, page, limit }) });
+  }
+
   const isFollowing = viewerId && !isSelf
     ? Boolean(await Follow.exists({ follower: viewerId, following: user._id }))
     : false;
-
-  const { page, limit, skip } = getPagination(req.query);
   const filter = {
     author: user._id,
     isHidden: { $ne: true },
@@ -374,6 +404,11 @@ export const deleteMyAccount = asyncHandler(async (req, res) => {
     UserAchievement.deleteMany({ user: req.userId }),
     Notification.deleteMany({ $or: [{ recipient: req.userId }, { actor: req.userId }] }),
     Report.deleteMany({ reporter: req.userId }),
+    Block.deleteMany({ $or: [{ blocker: req.userId }, { blocked: req.userId }] }),
+    Mute.deleteMany({ $or: [{ muter: req.userId }, { muted: req.userId }] }),
+    SquadMessage.deleteMany({ sender: req.userId }),
+    DirectMessage.deleteMany({ $or: [{ sender: req.userId }, { recipient: req.userId }] }),
+    Conversation.deleteMany({ participants: req.userId }),
     OtpChallenge.deleteMany({ userId: req.userId }),
     OAuthExchange.deleteMany({ userId: req.userId }),
     // Uploaded files for my posts.
@@ -428,9 +463,17 @@ export const getSuggestedUsers = asyncHandler(async (req, res) => {
   const exclude = [];
   let me = null;
   if (viewerId) {
-    me = await User.findById(viewerId).select('platforms genres favoriteGames').lean();
-    const following = await Follow.find({ follower: viewerId }).select('following').lean();
-    exclude.push(new mongoose.Types.ObjectId(viewerId), ...following.map((f) => f.following));
+    const [meDoc, following, safety] = await Promise.all([
+      User.findById(viewerId).select('platforms genres favoriteGames').lean(),
+      Follow.find({ follower: viewerId }).select('following').lean(),
+      getSafetySets(viewerId),
+    ]);
+    me = meDoc;
+    exclude.push(
+      new mongoose.Types.ObjectId(viewerId),
+      ...following.map((f) => f.following),
+      ...safety.hiddenAuthorObjectIds
+    );
   }
 
   const base = exclude.length
@@ -473,7 +516,12 @@ export const getSuggestedUsers = asyncHandler(async (req, res) => {
  */
 export const getCreators = asyncHandler(async (req, res) => {
   const { page, limit, skip } = getPagination(req.query, { defaultLimit: 24 });
-  const filter = { isSuspended: { $ne: true }, onboardingCompleted: { $ne: false } };
+  const safety = await getSafetySets(req.userId);
+  const filter = {
+    isSuspended: { $ne: true },
+    onboardingCompleted: { $ne: false },
+    ...(safety.bilateralBlockedObjectIds.length ? { _id: { $nin: safety.bilateralBlockedObjectIds } } : {}),
+  };
   if (req.query.creatorsOnly === 'true') filter.isCreator = true;
   if (req.query.platform && PLATFORMS.includes(req.query.platform)) {
     filter.platforms = req.query.platform;

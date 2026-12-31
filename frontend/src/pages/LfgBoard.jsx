@@ -4,12 +4,29 @@ import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Loadable from '../components/Loadable.jsx';
 import Icon, { PlatformIcon } from '../components/Icon.jsx';
+import SquadLobbyChat from '../components/SquadLobbyChat.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useSocket } from '../context/SocketContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { squadsApi, gamesApi } from '../services/endpoints.js';
-import { PLATFORMS } from '../utils/constants.js';
+import { PLATFORMS, SQUAD_DURATIONS } from '../utils/constants.js';
 import { timeAgo } from '../utils/format.js';
+
+function formatTimeLeft(expiresAt) {
+  if (!expiresAt) return null;
+  const diffMs = new Date(expiresAt).getTime() - Date.now();
+  if (diffMs <= 0) return 'Expired';
+  const totalMins = Math.ceil(diffMs / 60000);
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return h > 0 ? `${h}h ${m}m left` : `${m}m left`;
+}
+
+function safeVoiceUrl(raw) {
+  const s = String(raw || '').trim();
+  return /^https?:\/\//i.test(s) ? s : null;
+}
 
 const RELATION_LABEL = {
   friend: { icon: 'squad', text: 'Friend' },
@@ -221,6 +238,7 @@ function ConnectionsRail({ connections, openOwnSquad, onQuickInvite, onSquadUpWi
 
 export default function LfgBoard() {
   const { user, isAuthed } = useAuth();
+  const { socket } = useSocket();
   const toast = useToast();
 
   const [squads, setSquads] = useState([]);
@@ -245,11 +263,17 @@ export default function LfgBoard() {
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [visibility, setVisibility] = useState('public');
   const [micRequired, setMicRequired] = useState(false);
+  const [durationHours, setDurationHours] = useState(3);
+  const [partyCode, setPartyCode] = useState('');
+  const [voiceLink, setVoiceLink] = useState('');
   const [selectedInvitees, setSelectedInvitees] = useState([]);
 
-  // Inline invite drawer for existing squad
+  // Inline invite / lobby editor / chat drawers
   const [invitingSquadId, setInvitingSquadId] = useState(null);
   const [extraInvitees, setExtraInvitees] = useState([]);
+  const [openChatIds, setOpenChatIds] = useState({});
+  const [editingLobbyId, setEditingLobbyId] = useState(null);
+  const [lobbyDraft, setLobbyDraft] = useState({ partyCode: '', voiceLink: '', extendHours: 2 });
   const [busyId, setBusyId] = useState(null);
 
   const loadGames = useCallback(async () => {
@@ -317,6 +341,13 @@ export default function LfgBoard() {
     fetchSquads();
   }, [fetchSquads]);
 
+  useEffect(() => {
+    if (!socket) return undefined;
+    const reloadOnKick = () => fetchSquads();
+    socket.on('squad:kicked', reloadOnKick);
+    return () => socket.off('squad:kicked', reloadOnKick);
+  }, [socket, fetchSquads]);
+
   const handleGameChange = (gameId) => {
     setGame(gameId);
     const chosen = games.find((g) => String(g._id) === String(gameId));
@@ -352,6 +383,9 @@ export default function LfgBoard() {
         maxPlayers: Number(maxPlayers) || 4,
         micRequired,
         visibility,
+        durationHours: Number(durationHours) || 3,
+        partyCode: partyCode.trim(),
+        voiceLink: voiceLink.trim(),
         invitedUsers: selectedInvitees,
       });
       toast.success(
@@ -360,6 +394,8 @@ export default function LfgBoard() {
           : 'Squad posted!'
       );
       setDescription('');
+      setPartyCode('');
+      setVoiceLink('');
       setSelectedInvitees([]);
       setShowForm(false);
       fetchSquads();
@@ -405,6 +441,67 @@ export default function LfgBoard() {
       fetchSquads();
     } catch (err) {
       toast.error(err.message || 'Could not close squad');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleReady = async (id) => {
+    setBusyId(id);
+    try {
+      const res = await squadsApi.toggleReady(id);
+      if (res?.squad) {
+        setSquads((prev) => prev.map((s) => (String(s._id) === String(id) ? { ...s, ...res.squad } : s)));
+      }
+    } catch (err) {
+      toast.error(err.message || 'Could not update ready state');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleKick = async (squadId, player) => {
+    if (!confirm(`Remove @${player.username} from this squad?`)) return;
+    setBusyId(squadId);
+    try {
+      await squadsApi.kick(squadId, player._id);
+      toast.info(`Removed @${player.username}`);
+      fetchSquads();
+    } catch (err) {
+      toast.error(err.message || 'Could not remove player');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleToggleFullStatus = async (squad) => {
+    const nextStatus = squad.status === 'full' ? 'open' : 'full';
+    setBusyId(squad._id);
+    try {
+      await squadsApi.updateLobby(squad._id, { status: nextStatus });
+      toast.success(nextStatus === 'full' ? 'Lobby marked full' : 'Lobby reopened');
+      fetchSquads();
+    } catch (err) {
+      toast.error(err.message || 'Could not change status');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const saveLobbyInfo = async (e, squadId) => {
+    e.preventDefault();
+    setBusyId(squadId);
+    try {
+      await squadsApi.updateLobby(squadId, {
+        partyCode: lobbyDraft.partyCode,
+        voiceLink: lobbyDraft.voiceLink,
+        extendHours: lobbyDraft.extendHours,
+      });
+      toast.success('Lobby access & timer updated');
+      setEditingLobbyId(null);
+      fetchSquads();
+    } catch (err) {
+      toast.error(err.message || 'Could not update lobby');
     } finally {
       setBusyId(null);
     }
@@ -532,6 +629,45 @@ export default function LfgBoard() {
                   max={16}
                   value={maxPlayers}
                   onChange={(e) => setMaxPlayers(e.target.value)}
+                />
+              </div>
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="label">Lobby expires in</label>
+                <select
+                  className="select"
+                  value={durationHours}
+                  onChange={(e) => setDurationHours(e.target.value)}
+                >
+                  {SQUAD_DURATIONS.map((d) => (
+                    <option key={d.hours} value={d.hours}>{d.label}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid-2 mt-12" style={{ gap: 12 }}>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="label">Party code (shown after join)</label>
+                <input
+                  type="text"
+                  className="input"
+                  maxLength={40}
+                  value={partyCode}
+                  onChange={(e) => setPartyCode(e.target.value)}
+                  placeholder="Optional e.g. VAL-8421"
+                />
+              </div>
+
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label className="label">Discord / voice link (shown after join)</label>
+                <input
+                  type="url"
+                  className="input"
+                  maxLength={300}
+                  value={voiceLink}
+                  onChange={(e) => setVoiceLink(e.target.value)}
+                  placeholder="https://discord.gg/..."
                 />
               </div>
             </div>
@@ -692,6 +828,9 @@ export default function LfgBoard() {
                     <span className="chip"><PlatformIcon platform={squad.platform} size={13} /> {squad.platform}</span>
                     <span className="chip"><Icon name={vis.icon} size={13} /> {vis.text}</span>
                     {squad.micRequired && <span className="chip"><Icon name="mic" size={13} /> Mic Req</span>}
+                    {formatTimeLeft(squad.expiresAt) && (
+                      <span className="chip"><Icon name="clock" size={12} /> {formatTimeLeft(squad.expiresAt)}</span>
+                    )}
                   </div>
 
                   <div className="row gap-6 wrap">
@@ -725,22 +864,75 @@ export default function LfgBoard() {
                 <div className="squad-roster mb-12">
                   <div className="row gap-8 wrap">
                     <div className="row gap-6 wrap">
-                      {players.map((p) => (
-                        <Link
-                          key={p._id}
-                          to={`/u/${p.username}`}
-                          className="chip"
-                          style={{ padding: '3px 9px 3px 4px' }}
-                        >
-                          <Avatar user={p} size={22} link={false} />
-                          <span>{p.displayName || p.username}</span>
-                        </Link>
-                      ))}
+                      {players.map((p) => {
+                        const readySet = new Set((squad.readyPlayers || []).map(String));
+                        const pReady = readySet.has(String(p._id));
+                        const canKickPlayer = isCreator && String(p._id) !== String(user?._id);
+                        return (
+                          <div
+                            key={p._id}
+                            className="chip"
+                            style={{
+                              padding: '3px 8px 3px 4px',
+                              borderColor: pReady ? 'rgba(52, 211, 153, 0.45)' : undefined,
+                            }}
+                          >
+                            <Link to={`/u/${p.username}`} className="row gap-6" style={{ alignItems: 'center' }}>
+                              <Avatar user={p} size={22} link={false} />
+                              <span>{p.displayName || p.username}</span>
+                            </Link>
+                            {pReady && (
+                              <span style={{ color: 'var(--success)', display: 'inline-flex' }} title="Ready">
+                                <Icon name="check" size={12} />
+                              </span>
+                            )}
+                            {canKickPlayer && (
+                              <button
+                                type="button"
+                                className="btn-ghost"
+                                title={`Kick @${p.username}`}
+                                aria-label={`Kick ${p.username}`}
+                                style={{ padding: 2, color: 'var(--danger)', display: 'inline-flex' }}
+                                onClick={() => handleKick(squad._id, p)}
+                              >
+                                <Icon name="close" size={12} />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                     <span className="text-xs dim" style={{ marginLeft: 'auto', fontWeight: 600 }}>
-                      {players.length} / {squad.maxPlayers} players
+                      {players.length} / {squad.maxPlayers} players · {squad.readyCount || 0} ready
                     </span>
                   </div>
+
+                  {inSquad && (squad.partyCode || safeVoiceUrl(squad.voiceLink)) && (
+                    <div className="row gap-8 wrap mt-8" style={{ paddingTop: 8, borderTop: '1px solid var(--border)' }}>
+                      {squad.partyCode && (
+                        <button
+                          type="button"
+                          className="chip chip-accent"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(squad.partyCode);
+                            toast.success('Party code copied');
+                          }}
+                        >
+                          <Icon name="copy" size={12} /> Code: <b>{squad.partyCode}</b>
+                        </button>
+                      )}
+                      {safeVoiceUrl(squad.voiceLink) && (
+                        <a
+                          href={safeVoiceUrl(squad.voiceLink)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="chip chip-accent"
+                        >
+                          <Icon name="link" size={12} /> Join Voice / Discord
+                        </a>
+                      )}
+                    </div>
+                  )}
 
                   {invited.length > 0 && (
                     <div className="text-xs dim mt-8">
@@ -748,6 +940,50 @@ export default function LfgBoard() {
                     </div>
                   )}
                 </div>
+
+                {editingLobbyId === squad._id && isCreator && (
+                  <form className="squad-roster mb-12 fade-in" onSubmit={(e) => saveLobbyInfo(e, squad._id)}>
+                    <div className="text-xs dim mb-8">Host Lobby Settings (visible only to joined squadmates)</div>
+                    <div className="grid-2" style={{ gap: 10 }}>
+                      <input
+                        className="input"
+                        style={{ padding: '7px 10px', fontSize: 13 }}
+                        maxLength={40}
+                        placeholder="Party code (e.g. VAL-8421)"
+                        value={lobbyDraft.partyCode}
+                        onChange={(e) => setLobbyDraft((d) => ({ ...d, partyCode: e.target.value }))}
+                      />
+                      <input
+                        className="input"
+                        style={{ padding: '7px 10px', fontSize: 13 }}
+                        maxLength={300}
+                        type="url"
+                        placeholder="Discord / voice URL"
+                        value={lobbyDraft.voiceLink}
+                        onChange={(e) => setLobbyDraft((d) => ({ ...d, voiceLink: e.target.value }))}
+                      />
+                    </div>
+                    <div className="row gap-8 mt-8 wrap" style={{ justifyContent: 'flex-end' }}>
+                      <select
+                        className="select"
+                        style={{ width: 'auto', padding: '6px 10px', fontSize: 12.5 }}
+                        value={lobbyDraft.extendHours}
+                        onChange={(e) => setLobbyDraft((d) => ({ ...d, extendHours: Number(e.target.value) }))}
+                      >
+                        <option value={1}>Reset timer: 1h</option>
+                        <option value={2}>Reset timer: 2h</option>
+                        <option value={3}>Reset timer: 3h</option>
+                        <option value={6}>Reset timer: 6h</option>
+                      </select>
+                      <button type="submit" className="btn btn-primary btn-sm" disabled={busyId === squad._id}>
+                        Save
+                      </button>
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingLobbyId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {isInviting && (
                   <div className="mb-12">
@@ -786,6 +1022,26 @@ export default function LfgBoard() {
                     <Link to="/login" className="btn btn-outline btn-sm">Sign in to join</Link>
                   ) : inSquad ? (
                     <>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${squad.isReady ? 'btn-accent' : 'btn-outline'}`}
+                        disabled={busyId === squad._id}
+                        onClick={() => handleToggleReady(squad._id)}
+                      >
+                        <Icon name="check" size={14} /> {squad.isReady ? 'Ready ✓' : 'Ready Up'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn btn-sm ${openChatIds[squad._id] ? 'btn-accent' : 'btn-outline'}`}
+                        onClick={() =>
+                          setOpenChatIds((prev) => ({ ...prev, [squad._id]: !prev[squad._id] }))
+                        }
+                      >
+                        <Icon name="chat" size={14} /> {openChatIds[squad._id] ? 'Hide chat' : 'Lobby chat'}
+                      </button>
+                      <Link to={`/chats?squad=${squad._id}`} className="btn btn-ghost btn-sm">
+                        Open in Chats
+                      </Link>
                       {!isFull && (
                         <button
                           type="button"
@@ -795,8 +1051,34 @@ export default function LfgBoard() {
                             setExtraInvitees([]);
                           }}
                         >
-                          {isInviting ? 'Hide invites' : '+ Invite friends'}
+                          {isInviting ? 'Hide invites' : '+ Invite'}
                         </button>
+                      )}
+                      {isCreator && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            onClick={() => {
+                              setEditingLobbyId(editingLobbyId === squad._id ? null : squad._id);
+                              setLobbyDraft({
+                                partyCode: squad.partyCode || '',
+                                voiceLink: squad.voiceLink || '',
+                                extendHours: 2,
+                              });
+                            }}
+                          >
+                            <Icon name="edit" size={13} /> Code / Link
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-outline btn-sm"
+                            disabled={busyId === squad._id}
+                            onClick={() => handleToggleFullStatus(squad)}
+                          >
+                            {squad.status === 'full' ? 'Reopen' : 'Mark full'}
+                          </button>
+                        </>
                       )}
                       <button
                         type="button"
@@ -804,7 +1086,7 @@ export default function LfgBoard() {
                         disabled={busyId === squad._id}
                         onClick={() => handleLeave(squad._id)}
                       >
-                        Leave squad
+                        Leave
                       </button>
                       {isCreator && (
                         <button
@@ -813,7 +1095,7 @@ export default function LfgBoard() {
                           disabled={busyId === squad._id}
                           onClick={() => handleClose(squad._id)}
                         >
-                          Close squad
+                          Close
                         </button>
                       )}
                     </>
@@ -834,6 +1116,27 @@ export default function LfgBoard() {
                     </button>
                   )}
                 </div>
+
+                {inSquad && openChatIds[squad._id] && (
+                  <SquadLobbyChat
+                    squadId={squad._id}
+                    isClosed={squad.status === 'closed'}
+                    onSquadChange={(updated) => {
+                      if (updated.status === 'closed') {
+                        fetchSquads();
+                      } else {
+                        setSquads((prev) =>
+                          prev.map((s) => {
+                            if (String(s._id) !== String(updated._id)) return s;
+                            const readyList = updated.readyPlayers || s.readyPlayers || [];
+                            const meReady = Boolean(user && readyList.map(String).includes(String(user._id)));
+                            return { ...s, ...updated, isReady: meReady };
+                          })
+                        );
+                      }
+                    }}
+                  />
+                )}
               </article>
             );
           })}

@@ -3,6 +3,7 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { getPagination, buildPage } from '../utils/paginate.js';
 import { escapeRegex } from '../utils/text.js';
 import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
+import { getSafetySets } from '../services/safetyService.js';
 
 /**
  * GET /api/search?q=&type=all|gamers|games|communities|posts
@@ -25,12 +26,14 @@ export const search = asyncHandler(async (req, res) => {
 
   const rx = new RegExp(escapeRegex(q), 'i');
   const wants = (kind) => type === 'all' || type === kind;
+  const safety = await getSafetySets(req.userId);
 
   const [gamers, games, communities, posts] = await Promise.all([
     wants('gamers')
       ? User.find({
           isSuspended: { $ne: true },
           onboardingCompleted: { $ne: false },
+          ...(safety.bilateralBlockedObjectIds.length ? { _id: { $nin: safety.bilateralBlockedObjectIds } } : {}),
           $or: [{ username: rx }, { displayName: rx }, { gamerId: rx }],
         })
           .select('username displayName avatar gamerId isCreator reputation counts bio platforms')
@@ -56,6 +59,7 @@ export const search = asyncHandler(async (req, res) => {
       ? Post.find({
           visibility: 'public',
           isHidden: { $ne: true },
+          ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
           $or: [{ content: rx }, { tags: q.toLowerCase().replace(/^#/, '') }],
         })
           .sort({ createdAt: -1 })

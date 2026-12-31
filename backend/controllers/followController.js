@@ -6,6 +6,7 @@ import { getPagination, buildPage } from '../utils/paginate.js';
 import { REPUTATION } from '../utils/constants.js';
 import { recordActivity } from '../services/progressionService.js';
 import { notify, unnotify } from '../services/notificationService.js';
+import { isBlockedBetween } from '../services/safetyService.js';
 
 /** POST /api/users/:id/follow */
 export const followUser = asyncHandler(async (req, res) => {
@@ -15,6 +16,10 @@ export const followUser = asyncHandler(async (req, res) => {
 
   const target = await User.findById(targetId).select('_id username counts');
   if (!target) throw ApiError.notFound('That gamer no longer exists');
+
+  if (await isBlockedBetween(req.userId, targetId)) {
+    throw ApiError.forbidden('You cannot follow this user due to a block');
+  }
 
   try {
     await Follow.create({ follower: req.userId, following: target._id });

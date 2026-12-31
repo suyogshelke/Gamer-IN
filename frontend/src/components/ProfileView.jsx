@@ -11,6 +11,7 @@ import Loadable from './Loadable.jsx';
 import Icon, { PlatformIcon } from './Icon.jsx';
 import { useAsync, usePaginated } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { useToast } from '../context/ToastContext.jsx';
 import { usersApi } from '../services/endpoints.js';
 import { compactNumber, monthYear, mediaUrl } from '../utils/format.js';
 import { gradientFor } from '../utils/constants.js';
@@ -43,7 +44,9 @@ function safeExternalHref(raw) {
 
 export default function ProfileView({ username, onEdit }) {
   const { user: me } = useAuth();
+  const toast = useToast();
   const [tab, setTab] = useState('posts');
+  const [safetyMenu, setSafetyMenu] = useState(false);
 
   const { data, loading, error, reload } = useAsync(() => usersApi.profile(username), [username]);
   const user = data?.user;
@@ -54,6 +57,41 @@ export default function ProfileView({ username, onEdit }) {
   const communities = useAsync(() => usersApi.communities(username), [username]);
 
   const onDelete = useCallback((id) => posts.setItems((prev) => prev.filter((p) => p._id !== id)), [posts]);
+
+  const toggleBlock = async () => {
+    if (!user) return;
+    setSafetyMenu(false);
+    try {
+      if (user.isBlocked) {
+        await usersApi.unblock(user._id);
+        toast.info(`Unblocked @${user.username}`);
+      } else {
+        await usersApi.block(user._id);
+        toast.info(`Blocked @${user.username}`);
+      }
+      reload();
+      posts.reload();
+    } catch (err) {
+      toast.error(err.message || 'Action failed');
+    }
+  };
+
+  const toggleMute = async () => {
+    if (!user) return;
+    setSafetyMenu(false);
+    try {
+      if (user.isMuted) {
+        await usersApi.unmute(user._id);
+        toast.info(`Unmuted @${user.username}`);
+      } else {
+        await usersApi.mute(user._id);
+        toast.info(`Muted @${user.username}`);
+      }
+      reload();
+    } catch (err) {
+      toast.error(err.message || 'Action failed');
+    }
+  };
 
   return (
     <Loadable loading={loading} error={error} onRetry={reload} emptyIcon="search" emptyTitle="Gamer not found">
@@ -71,11 +109,60 @@ export default function ProfileView({ username, onEdit }) {
               <div className="profile-avatar-ring">
                 <Avatar user={user} size={96} link={false} />
               </div>
-              <div style={{ paddingBottom: 8 }}>
+              <div className="row gap-8 wrap" style={{ paddingBottom: 8, position: 'relative' }}>
                 {isSelf ? (
                   <button className="btn btn-outline btn-sm" onClick={onEdit}>Edit profile</button>
                 ) : (
-                  <FollowButton user={user} size="md" />
+                  <>
+                    {user.canMessage && (
+                      <Link to={`/chats?user=${user._id}`} className="btn btn-outline btn-sm">
+                        <Icon name="chat" size={14} /> Message
+                      </Link>
+                    )}
+                    {!user.isBlocked && <FollowButton user={user} size="md" />}
+                    {user.isBlocked ? (
+                      <button type="button" className="btn btn-outline btn-sm" onClick={toggleBlock}>
+                        Unblock
+                      </button>
+                    ) : (
+                      me && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-icon btn-outline"
+                            style={{ width: 34, height: 34 }}
+                            aria-label="Safety options"
+                            onClick={() => setSafetyMenu((v) => !v)}
+                          >
+                            <Icon name="dots" size={15} />
+                          </button>
+                          {safetyMenu && (
+                            <div
+                              className="card"
+                              style={{ position: 'absolute', right: 0, top: 44, zIndex: 20, minWidth: 165, padding: 6 }}
+                            >
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm btn-block"
+                                style={{ justifyContent: 'flex-start' }}
+                                onClick={toggleMute}
+                              >
+                                <Icon name="mute" size={14} /> {user.isMuted ? 'Unmute' : 'Mute'} @{user.username}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm btn-block"
+                                style={{ justifyContent: 'flex-start', color: 'var(--danger)' }}
+                                onClick={toggleBlock}
+                              >
+                                <Icon name="ban" size={14} /> Block @{user.username}
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )
+                    )}
+                  </>
                 )}
               </div>
             </div>

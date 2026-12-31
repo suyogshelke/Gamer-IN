@@ -11,6 +11,7 @@ import searchRoutes from './searchRoutes.js';
 import reportRoutes from './reportRoutes.js';
 import ownerRoutes from './ownerRoutes.js';
 import squadRoutes from './squadRoutes.js';
+import chatRoutes from './chatRoutes.js';
 
 const router = Router();
 
@@ -34,5 +35,6 @@ router.use('/search', searchRoutes);
 router.use('/reports', reportRoutes);
 router.use('/owner', ownerRoutes);
 router.use('/squads', squadRoutes);
+router.use('/chats', chatRoutes);
 
 export default router;

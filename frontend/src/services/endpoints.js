@@ -52,6 +52,12 @@ export const usersApi = {
 
   follow: (userId) => api.post(`/users/${userId}/follow`),
   unfollow: (userId) => api.delete(`/users/${userId}/follow`),
+
+  safety: () => api.get('/users/me/safety'),
+  block: (userId) => api.post(`/users/${userId}/block`),
+  unblock: (userId) => api.delete(`/users/${userId}/block`),
+  mute: (userId) => api.post(`/users/${userId}/mute`),
+  unmute: (userId) => api.delete(`/users/${userId}/mute`),
 };
 
 // --- Posts -----------------------------------------------------------------
@@ -137,10 +143,26 @@ export const reportsApi = {
 // --- Squads (LFG) ----------------------------------------------------------
 export const squadsApi = {
   list: (params) => api.get('/squads', { params }),
+  get: (id) => api.get(`/squads/${id}`),
   connections: () => api.get('/squads/connections'),
   create: (payload) => api.post('/squads', payload),
+  updateLobby: (id, payload) => api.put(`/squads/${id}/lobby`, payload),
+  toggleReady: (id) => api.post(`/squads/${id}/ready`),
+  kick: (id, userId) => api.post(`/squads/${id}/kick/${userId}`),
   invite: (id, payload) => api.post(`/squads/${id}/invite`, payload),
   join: (id) => api.post(`/squads/${id}/join`),
   leave: (id) => api.post(`/squads/${id}/leave`),
   close: (id) => api.delete(`/squads/${id}`),
+  messages: (id, params) => api.get(`/squads/${id}/messages`, { params }),
+  sendMessage: (id, payload) => api.post(`/squads/${id}/messages`, payload),
+};
+
+// --- Direct Messages / Chats -----------------------------------------------
+export const chatsApi = {
+  list: () => api.get('/chats'),
+  unreadCount: () => api.get('/chats/unread-count'),
+  openWith: (userId) => api.post(`/chats/with/${userId}`),
+  messages: (conversationId, params) => api.get(`/chats/${conversationId}/messages`, { params }),
+  send: (conversationId, payload) => api.post(`/chats/${conversationId}/messages`, payload),
+  markRead: (conversationId) => api.put(`/chats/${conversationId}/read`),
 };

@@ -6,6 +6,7 @@ import { getPagination, buildPage } from '../utils/paginate.js';
 import { escapeRegex, sanitizeExternalUrl } from '../utils/text.js';
 import { PLATFORMS, GENRES, POST_KINDS } from '../utils/constants.js';
 import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
+import { getSafetySets } from '../services/safetyService.js';
 
 /** GET /api/games/meta - the platform and genre vocabulary, for filter UIs. */
 export const getMeta = asyncHandler(async (req, res) => {
@@ -137,8 +138,14 @@ export const getGame = asyncHandler(async (req, res) => {
 export const getGamePosts = asyncHandler(async (req, res) => {
   const game = await findGame(req.params.slug);
   const { page, limit, skip } = getPagination(req.query);
+  const safety = await getSafetySets(req.userId);
 
-  const filter = { game: game._id, visibility: 'public', isHidden: { $ne: true } };
+  const filter = {
+    game: game._id,
+    visibility: 'public',
+    isHidden: { $ne: true },
+    ...(safety.hiddenAuthorObjectIds.length ? { author: { $nin: safety.hiddenAuthorObjectIds } } : {}),
+  };
   if (req.query.kind && POST_KINDS.includes(req.query.kind)) filter.kind = req.query.kind;
 
   const sortSpec =
