@@ -39,8 +39,12 @@ export const NOTIFICATION_TYPES = [
   'achievement',
   'community_post',
   'mention',
+  'squad_invite',
+  'squad_join',
   'system',
 ];
+
+export const SQUAD_VISIBILITY = ['public', 'friends', 'followers'];
 
 export const ACHIEVEMENT_CATEGORIES = ['social', 'content', 'community', 'gaming', 'milestone'];
 

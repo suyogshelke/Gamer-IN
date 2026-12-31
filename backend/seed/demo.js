@@ -14,6 +14,7 @@ import {
   Comment,
   Like,
   Follow,
+  Squad,
 } from '../models/index.js';
 import { generateUniqueGamerId } from '../utils/gamerId.js';
 import { extractTags } from '../utils/text.js';
@@ -504,6 +505,86 @@ export async function seedDemoContent({ log = console.log } = {}) {
     unlockedTotal += first.length + second.length;
   }
   log(`    ${unlockedTotal} achievements unlocked across demo accounts`);
+
+  // --- Squad Up (LFG) lobbies ---------------------------------------------
+  const demoSquadSpecs = [
+    {
+      creator: 'aimlab_riya',
+      game: 'valorant',
+      platform: 'PC',
+      description: 'Ascendant/Immortal 5-stack for ranked push tonight. Comms + good vibes.',
+      micRequired: true,
+      maxPlayers: 5,
+      visibility: 'public',
+      players: ['aimlab_riya', 'suyogplays'],
+      invited: ['apex_dev', 'bgmi_arjun'],
+    },
+    {
+      creator: 'suyogplays',
+      game: 'elden-ring',
+      platform: 'PC',
+      description: 'Co-op Malenia & Haligtree run with friends — drop a summon sign!',
+      micRequired: true,
+      maxPlayers: 3,
+      visibility: 'friends',
+      players: ['suyogplays'],
+      invited: ['trophyhunter_meera', 'blockbuilder_kabir'],
+    },
+    {
+      creator: 'bgmi_arjun',
+      game: 'battlegrounds-mobile-india',
+      platform: 'Mobile',
+      description: 'Erangel Conqueror push — need 1 aggressive assaulter and 1 support.',
+      micRequired: true,
+      maxPlayers: 4,
+      visibility: 'followers',
+      players: ['bgmi_arjun', 'apex_dev'],
+      invited: ['aimlab_riya'],
+    },
+    {
+      creator: 'blockbuilder_kabir',
+      game: 'minecraft',
+      platform: 'PC',
+      description: 'Season 3 SMP mega-base build & Ender Dragon rematch. All builders welcome!',
+      micRequired: false,
+      maxPlayers: 6,
+      visibility: 'public',
+      players: ['blockbuilder_kabir', 'trophyhunter_meera'],
+      invited: ['suyogplays'],
+    },
+  ];
+
+  let squadCount = 0;
+  for (const spec of demoSquadSpecs) {
+    const creator = userByUsername.get(spec.creator);
+    const gameId = gamesBySlug.get(spec.game);
+    if (!creator || !gameId) continue;
+
+    const existing = await Squad.findOne({ creator: creator._id, game: gameId, description: spec.description });
+    if (existing) continue;
+
+    const currentPlayers = spec.players
+      .map((u) => userByUsername.get(u)?._id)
+      .filter(Boolean);
+    const invitedUsers = spec.invited
+      .map((u) => userByUsername.get(u)?._id)
+      .filter(Boolean);
+
+    await Squad.create({
+      creator: creator._id,
+      game: gameId,
+      platform: spec.platform,
+      description: spec.description,
+      micRequired: spec.micRequired,
+      maxPlayers: spec.maxPlayers,
+      visibility: spec.visibility,
+      currentPlayers: currentPlayers.length ? currentPlayers : [creator._id],
+      invitedUsers,
+      status: currentPlayers.length >= spec.maxPlayers ? 'full' : 'open',
+    });
+    squadCount += 1;
+  }
+  log(`    ${squadCount} open LFG squads`);
 
   log('');
   log('  Demo sign-in:');

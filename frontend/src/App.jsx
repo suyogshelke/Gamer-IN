@@ -2,6 +2,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext.jsx';
 import MainLayout from './layouts/MainLayout.jsx';
 import Spinner from './components/Spinner.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 import Home from './pages/Home.jsx';
 import Explore from './pages/Explore.jsx';
@@ -51,36 +52,40 @@ function PublicOnly({ children }) {
 }
 
 export default function App() {
+  const location = useLocation();
+
   return (
-    <Routes>
-      <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
-      <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
-      <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
+    <ErrorBoundary resetKey={`${location.pathname}${location.search}`}>
+      <Routes>
+        <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+        <Route path="/register" element={<PublicOnly><Register /></PublicOnly>} />
+        <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
 
-      <Route element={<MainLayout />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/explore" element={<Explore />} />
-        <Route path="/games" element={<Games />} />
-        <Route path="/games/:slug" element={<GameDetails />} />
-        <Route path="/squads" element={<LfgBoard />} />
-        <Route path="/communities" element={<Communities />} />
-        <Route path="/communities/:slug" element={<CommunityDetails />} />
-        <Route path="/creators" element={<Creators />} />
-        <Route path="/achievements" element={<Achievements />} />
-        <Route path="/search" element={<Search />} />
-        <Route path="/tags/:tag" element={<Search />} />
-        <Route path="/post/:id" element={<PostDetails />} />
-        <Route path="/u/:username" element={<UserProfile />} />
+        <Route element={<MainLayout />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/explore" element={<Explore />} />
+          <Route path="/games" element={<Games />} />
+          <Route path="/games/:slug" element={<GameDetails />} />
+          <Route path="/squads" element={<LfgBoard />} />
+          <Route path="/communities" element={<Communities />} />
+          <Route path="/communities/:slug" element={<CommunityDetails />} />
+          <Route path="/creators" element={<Creators />} />
+          <Route path="/achievements" element={<Achievements />} />
+          <Route path="/search" element={<Search />} />
+          <Route path="/tags/:tag" element={<Search />} />
+          <Route path="/post/:id" element={<PostDetails />} />
+          <Route path="/u/:username" element={<UserProfile />} />
 
-        <Route path="/saved" element={<RequireAuth><Saved /></RequireAuth>} />
-        <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
+          <Route path="/saved" element={<RequireAuth><Saved /></RequireAuth>} />
+          <Route path="/admin" element={<RequireAuth><Admin /></RequireAuth>} />
 
-        <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
-        <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
-        <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
+          <Route path="/profile" element={<RequireAuth><Profile /></RequireAuth>} />
+          <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
+          <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
 
-        <Route path="*" element={<NotFound />} />
-      </Route>
-    </Routes>
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </ErrorBoundary>
   );
 }

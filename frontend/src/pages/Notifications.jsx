@@ -16,12 +16,15 @@ const VERB = {
   follow: 'started following you',
   mention: 'mentioned you',
   community_post: 'posted in your community',
+  squad_invite: 'invited you to their squad',
+  squad_join: 'joined your squad',
   achievement: 'Achievement unlocked!',
 };
 
 function notifTarget(n) {
   if (n.type === 'follow' && n.actor) return `/u/${n.actor.username}`;
   if (n.type === 'achievement') return '/achievements';
+  if (n.type === 'squad_invite' || n.type === 'squad_join') return '/squads';
   if (n.type === 'community_post' && n.community) return `/communities/${n.community.slug}`;
   if (n.post) return `/post/${n.post._id}`;
   return null;
@@ -85,6 +88,12 @@ export default function Notifications() {
                 </div>
                 {n.post?.content && <div className="text-sm dim nowrap">“{n.post.content.slice(0, 80)}”</div>}
                 {n.comment?.content && <div className="text-sm dim nowrap">“{n.comment.content.slice(0, 80)}”</div>}
+                {n.squad?.description && (
+                  <div className="text-sm dim nowrap">
+                    {n.squad.game?.shortName || n.squad.game?.title ? `${n.squad.game.shortName || n.squad.game.title} · ` : ''}
+                    “{n.squad.description.slice(0, 70)}”
+                  </div>
+                )}
                 <div className="text-xs dim mt-4">{timeAgo(n.createdAt)}</div>
               </div>
               {!n.read && <span className="notif-dot" />}

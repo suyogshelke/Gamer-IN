@@ -138,7 +138,10 @@ export const adminApi = {
 // --- Squads (LFG) ----------------------------------------------------------
 export const squadsApi = {
   list: (params) => api.get('/squads', { params }),
+  connections: () => api.get('/squads/connections'),
   create: (payload) => api.post('/squads', payload),
+  invite: (id, payload) => api.post(`/squads/${id}/invite`, payload),
   join: (id) => api.post(`/squads/${id}/join`),
   leave: (id) => api.post(`/squads/${id}/leave`),
+  close: (id) => api.delete(`/squads/${id}`),
 };

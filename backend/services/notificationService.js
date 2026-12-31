@@ -13,23 +13,23 @@ export async function notify({
   comment = null,
   community = null,
   achievement = null,
+  squad = null,
 }) {
   if (!recipient) return null;
   // Don't notify people about their own actions.
   if (actor && String(actor) === String(recipient)) return null;
 
-  // Likes and follows are deduped: repeatedly liking and unliking a post
-  // shouldn't spam the author's notification list with identical rows.
-  const dedupe = ['like', 'follow'].includes(type);
+  // Likes, follows and squad invites are deduped so repeated clicks don't spam.
+  const dedupe = ['like', 'follow', 'squad_invite'].includes(type);
   if (dedupe) {
     return Notification.findOneAndUpdate(
-      { recipient, actor, type, post, comment },
+      { recipient, actor, type, post, comment, squad },
       { $set: { read: false, createdAt: new Date() }, $setOnInsert: { community, achievement } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
   }
 
-  return Notification.create({ recipient, actor, type, post, comment, community, achievement });
+  return Notification.create({ recipient, actor, type, post, comment, community, achievement, squad });
 }
 
 /** Remove a notification when the action behind it is undone (unlike, unfollow). */

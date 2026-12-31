@@ -16,6 +16,7 @@ const notificationSchema = new Schema(
     comment: { type: Schema.Types.ObjectId, ref: 'Comment', default: null },
     community: { type: Schema.Types.ObjectId, ref: 'Community', default: null },
     achievement: { type: Schema.Types.ObjectId, ref: 'Achievement', default: null },
+    squad: { type: Schema.Types.ObjectId, ref: 'Squad', default: null },
 
     read: { type: Boolean, default: false },
   },

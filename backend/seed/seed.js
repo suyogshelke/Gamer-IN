@@ -25,6 +25,7 @@ import {
   Like,
   Follow,
   Notification,
+  Squad,
 } from '../models/index.js';
 import { games, platformCommunities, genreCommunities, gameCommunitySlugs, achievements } from './data.js';
 import { seedDemoContent } from './demo.js';
@@ -51,6 +52,7 @@ async function reset() {
     Like.deleteMany({}),
     Follow.deleteMany({}),
     Notification.deleteMany({}),
+    Squad.deleteMany({}),
   ]);
 }
 

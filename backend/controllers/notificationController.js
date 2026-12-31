@@ -9,6 +9,7 @@ const POPULATE = [
   { path: 'comment', select: 'content' },
   { path: 'community', select: 'name slug emoji' },
   { path: 'achievement', select: 'key title emoji rarity reward' },
+  { path: 'squad', select: 'description platform status game', populate: { path: 'game', select: 'title shortName slug' } },
 ];
 
 /** GET /api/notifications  ?unread=true */
