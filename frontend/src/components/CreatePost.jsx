@@ -208,7 +208,7 @@ export default function CreatePost({ communityId, communityName, onCreated, plac
     <div className="composer">
       <div className="row gap-12" style={{ alignItems: 'flex-start' }}>
         <Avatar user={user} size={44} link={false} />
-        <div className="grow" style={{ position: 'relative' }}>
+        <div className="grow" style={{ position: 'relative', minWidth: 0 }}>
           <textarea
             ref={textRef}
             className="composer-input"
@@ -398,40 +398,53 @@ export default function CreatePost({ communityId, communityName, onCreated, plac
           )}
 
           <div className="composer-tools">
-            <button className="composer-tool" type="button" onClick={() => fileRef.current?.click()} disabled={files.length >= MAX_MEDIA}>
-              <Icon name="image" size={16} /> Media
-            </button>
-            <button className={`composer-tool ${showPoll ? 'chip-accent' : ''}`} type="button" onClick={() => setShowPoll((v) => !v)}>
-              <Icon name="filter" size={15} /> Poll
-            </button>
-            <button className="composer-tool" type="button" onClick={() => setShowGamePicker((v) => !v)}>
-              <Icon name="gamepad" size={16} /> Game
-            </button>
-            <select className="select" style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }} value={platform} onChange={(e) => setPlatform(e.target.value)}>
-              <option value="">Platform</option>
-              {PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}
-            </select>
-
-            {!communityId && (
+            <div className="composer-tool-group">
+              <button className="composer-tool" type="button" onClick={() => fileRef.current?.click()} disabled={files.length >= MAX_MEDIA}>
+                <Icon name="image" size={16} /> Media
+              </button>
+              <button className={`composer-tool ${showPoll ? 'chip-accent' : ''}`} type="button" onClick={() => setShowPoll((v) => !v)}>
+                <Icon name="filter" size={15} /> Poll
+              </button>
+              <button className="composer-tool" type="button" onClick={() => setShowGamePicker((v) => !v)}>
+                <Icon name="gamepad" size={16} /> Game
+              </button>
               <select
-                className="select"
-                style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }}
-                value={visibility}
-                onChange={(e) => setVisibility(e.target.value)}
-                aria-label="Post visibility"
+                className="select composer-select"
+                value={platform}
+                onChange={(e) => setPlatform(e.target.value)}
+                aria-label="Platform tag"
               >
-                <option value="public">Public</option>
-                <option value="followers">Followers Only</option>
+                <option value="">Platform</option>
+                {PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
-            )}
 
-            <div className="grow" />
-            {content.length > MAX_LEN - 200 && (
-              <span className="text-xs dim">{MAX_LEN - content.length}</span>
-            )}
-            <button className="btn btn-primary btn-sm" onClick={submit} disabled={busy}>
-              {busy ? (files.length ? `${uploadPct}%…` : 'Posting…') : 'Post'}
-            </button>
+              {!communityId && (
+                <select
+                  className="select composer-select"
+                  value={visibility}
+                  onChange={(e) => setVisibility(e.target.value)}
+                  aria-label="Post visibility"
+                >
+                  <option value="public">Public</option>
+                  <option value="followers">Followers</option>
+                </select>
+              )}
+            </div>
+
+            <div className="composer-submit-group">
+              {content.length > MAX_LEN - 200 && (
+                <span className="text-xs dim">{MAX_LEN - content.length}</span>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                style={{ minWidth: 74 }}
+                onClick={submit}
+                disabled={busy}
+              >
+                {busy ? (files.length ? `${uploadPct}%…` : 'Posting…') : 'Post'}
+              </button>
+            </div>
           </div>
 
           <input
