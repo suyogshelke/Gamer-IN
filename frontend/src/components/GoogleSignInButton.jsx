@@ -46,3 +46,4 @@ export default function GoogleSignInButton({ label = 'Continue with Google', onE
     </button>
   );
 }
+

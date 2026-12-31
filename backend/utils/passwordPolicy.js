@@ -26,3 +26,4 @@ export function validatePasswordStrength(password) {
 }
 
 export default { PASSWORD_REGEX, PASSWORD_HINT, validatePasswordStrength };
+

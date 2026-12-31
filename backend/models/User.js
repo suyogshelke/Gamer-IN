@@ -47,18 +47,11 @@ const userSchema = new Schema(
     displayName: { type: String, trim: true, maxlength: 40, default: '' },
     email: {
       type: String,
+      required: [true, 'Email is required'],
       unique: true,
-      sparse: true,
       lowercase: true,
       trim: true,
       match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email address'],
-    },
-    phone: {
-      type: String,
-      unique: true,
-      sparse: true,
-      trim: true,
-      match: [/^\+[1-9]\d{6,14}$/, 'Please provide a valid mobile number with country code'],
     },
     // select:false means the hash never leaves the database by accident.
     password: {
@@ -72,11 +65,10 @@ const userSchema = new Schema(
     },
     googleId: { type: String, unique: true, sparse: true, select: false },
     authProviders: {
-      type: [{ type: String, enum: ['local', 'google', 'phone'] }],
+      type: [{ type: String, enum: ['local', 'google'] }],
       default: ['local'],
     },
     emailVerified: { type: Boolean, default: false },
-    phoneVerified: { type: Boolean, default: false },
     onboardingCompleted: { type: Boolean, default: true, index: true },
     onboardingStep: {
       type: String,
@@ -162,8 +154,8 @@ userSchema.virtual('name').get(function () {
 
 // --- Hooks -------------------------------------------------------------
 userSchema.pre('validate', function (next) {
-  if (!this.email && !this.phone && !this.googleId) {
-    this.invalidate('email', 'Email, mobile number, or Google sign-in is required');
+  if (!this.email && !this.googleId) {
+    this.invalidate('email', 'Email or Google sign-in is required');
   }
   if (this.isModified('password') && this.password) {
     // Only validate plaintext inputs (bcrypt hashes start with $2a$/$2b$/$2y$).
@@ -213,7 +205,7 @@ userSchema.methods.toPublicJSON = function () {
     accent: this.accent,
     role: this.role,
     isCreator: this.isCreator,
-    isVerified: Boolean(this.emailVerified || this.phoneVerified),
+    isVerified: Boolean(this.emailVerified),
     reputation: this.reputation,
     level: progress.level,
     levelProgress: progress,
@@ -227,9 +219,7 @@ userSchema.methods.toPrivateJSON = function () {
   return {
     ...this.toPublicJSON(),
     email: this.email || '',
-    phone: this.phone || '',
     emailVerified: Boolean(this.emailVerified),
-    phoneVerified: Boolean(this.phoneVerified),
     authProviders: this.authProviders || [],
     onboardingCompleted: this.onboardingCompleted !== false,
     onboardingStep: this.onboardingStep || 'completed',

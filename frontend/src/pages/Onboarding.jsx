@@ -3,7 +3,6 @@ import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../components/Icon.jsx';
 import Avatar from '../components/Avatar.jsx';
 import PasswordField from '../components/PasswordField.jsx';
-import PhoneInput from '../components/PhoneInput.jsx';
 import GoogleSignInButton from '../components/GoogleSignInButton.jsx';
 import AccountVerifyPanel from '../components/AccountVerifyPanel.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -11,7 +10,6 @@ import { useToast } from '../context/ToastContext.jsx';
 import { authApi, usersApi } from '../services/endpoints.js';
 import { useDebounce } from '../hooks/useAsync.js';
 import { validatePasswordStrength } from '../utils/passwordPolicy.js';
-import { formatPhoneE164 } from '../utils/phone.js';
 import { gradientFor } from '../utils/constants.js';
 import { mediaUrl } from '../utils/format.js';
 
@@ -37,13 +35,7 @@ export default function Onboarding() {
   const navigate = useNavigate();
 
   const [step, setStep] = useState(() => computeInitialStep(user));
-  const [contactMode, setContactMode] = useState('email'); // 'email' | 'mobile'
   const [pendingEmail, setPendingEmail] = useState('');
-  const [countryCode, setCountryCode] = useState('+91');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
-  const [phoneOtp, setPhoneOtp] = useState('');
-  const [otpNotice, setOtpNotice] = useState('');
 
   const [accountType, setAccountType] = useState('user');
   const [displayName, setDisplayName] = useState('');
@@ -106,54 +98,6 @@ export default function Onboarding() {
     }
     setPendingEmail(clean);
     setStep(2);
-  };
-
-  const sendMobileSignupOtp = async (e) => {
-    e.preventDefault();
-    setError('');
-    setOtpNotice('');
-    if (!formatPhoneE164(phoneInput, countryCode)) {
-      return setError('Enter a valid mobile number with country code');
-    }
-    setBusy(true);
-    try {
-      const res = await authApi.phoneSendOtp({ phone: phoneInput, countryCode });
-      setPhoneOtpSent(true);
-      setOtpNotice(res.message || 'Verification code sent');
-      toast.success('6-digit SMS OTP sent');
-    } catch (err) {
-      setError(err.message || 'Could not send OTP');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const verifyMobileSignupOtp = async (e) => {
-    e.preventDefault();
-    setError('');
-    if (!/^\d{6}$/.test(phoneOtp.trim())) {
-      return setError('Enter the 6-digit SMS code');
-    }
-    setBusy(true);
-    try {
-      const res = await authApi.phoneVerifyOtp({
-        phone: phoneInput,
-        countryCode,
-        otp: phoneOtp.trim(),
-      });
-      completeSession(res.token, res.user);
-      if (res.user?.onboardingCompleted && res.user?.onboardingStep === 'completed') {
-        toast.success('Welcome back!');
-        navigate('/', { replace: true });
-      } else {
-        toast.success('Mobile verified — create your username and password next.');
-        setStep(computeInitialStep(res.user));
-      }
-    } catch (err) {
-      setError(err.message || 'Invalid verification code');
-    } finally {
-      setBusy(false);
-    }
   };
 
   const saveMandatoryCredentials = async (e) => {
@@ -257,9 +201,7 @@ export default function Onboarding() {
   const finishOnboarding = () => skipToStep('completed', 5);
 
   const authBadge = user?.googleId || user?.authProviders?.includes('google')
-    ? 'Google'
-    : user?.phone
-    ? user.phone
+    ? `Google (${user.email})`
     : user?.email || pendingEmail;
 
   return (
@@ -270,10 +212,10 @@ export default function Onboarding() {
           <div className="brand-name" style={{ fontSize: 26 }}>Game<span>RIN</span></div>
         </div>
         <h1>Build your <span className="gradient-text">gamer identity.</span></h1>
-        <p>Complete your required credentials once, then optionally add photos and verify your account now or later in Settings.</p>
+        <p>Complete your required credentials once, then optionally upload photos and verify your email now or later in Settings.</p>
         <div className="mt-24">
           <div className="auth-feature"><span className="ico"><Icon name="lock" size={18} /></span> Compulsory steps: Sign in, Username, Password &amp; Profile Name</div>
-          <div className="auth-feature"><span className="ico"><Icon name="image" size={18} /></span> Optional steps: Avatar, Cover banner &amp; Account verification</div>
+          <div className="auth-feature"><span className="ico"><Icon name="image" size={18} /></span> Optional steps: Avatar, Cover banner &amp; Email verification</div>
           <div className="auth-feature"><span className="ico"><Icon name="sparkles" size={18} /></span> Saved directly to MongoDB at every step</div>
         </div>
       </div>
@@ -310,100 +252,36 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* STEP 1: Compulsory Auth Method (Google / Email / Mobile) */}
+          {/* STEP 1: Compulsory Auth Method (Google or Email) */}
           {step === 1 && (
             <div>
               <div className="spread wrap gap-8 mb-6">
                 <h2 style={{ fontSize: 24 }}>Create account</h2>
                 <span className="chip chip-accent" style={{ fontSize: 11 }}>Required Step 1 of 2</span>
               </div>
-              <p className="muted mb-16">Start with Google, Email, or Mobile number.</p>
+              <p className="muted mb-16">Start with Google Sign-In or Email &amp; Password.</p>
 
               <GoogleSignInButton label="Sign in with Google" onError={setError} />
 
-              <div className="divider">or continue with</div>
+              <div className="divider">or continue with email</div>
 
-              <div className="row gap-8 mb-16">
-                <button
-                  type="button"
-                  className={`chip grow ${contactMode === 'email' ? 'chip-accent' : ''}`}
-                  style={{ justifyContent: 'center', padding: '8px 12px' }}
-                  onClick={() => { setContactMode('email'); setError(''); }}
-                >
-                  <Icon name="mail" size={14} /> Email
+              <form onSubmit={startWithEmail}>
+                <div className="field">
+                  <label className="label">Email address</label>
+                  <input
+                    className="input"
+                    type="email"
+                    autoFocus
+                    value={pendingEmail}
+                    onChange={(e) => setPendingEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    required
+                  />
+                </div>
+                <button className="btn btn-primary btn-lg btn-block">
+                  Continue to Username &amp; Password →
                 </button>
-                <button
-                  type="button"
-                  className={`chip grow ${contactMode === 'mobile' ? 'chip-accent' : ''}`}
-                  style={{ justifyContent: 'center', padding: '8px 12px' }}
-                  onClick={() => { setContactMode('mobile'); setError(''); }}
-                >
-                  <Icon name="smartphone" size={14} /> Mobile Number
-                </button>
-              </div>
-
-              {contactMode === 'email' ? (
-                <form onSubmit={startWithEmail}>
-                  <div className="field">
-                    <label className="label">Email address</label>
-                    <input
-                      className="input"
-                      type="email"
-                      autoFocus
-                      value={pendingEmail}
-                      onChange={(e) => setPendingEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      required
-                    />
-                  </div>
-                  <button className="btn btn-primary btn-lg btn-block">
-                    Continue to Username &amp; Password →
-                  </button>
-                </form>
-              ) : (
-                <form onSubmit={phoneOtpSent ? verifyMobileSignupOtp : sendMobileSignupOtp}>
-                  <div className="field">
-                    <label className="label">Mobile number</label>
-                    <PhoneInput
-                      countryCode={countryCode}
-                      onCountryCodeChange={setCountryCode}
-                      phone={phoneInput}
-                      onPhoneChange={(val) => { setPhoneInput(val); setPhoneOtpSent(false); }}
-                      autoFocus
-                    />
-                  </div>
-
-                  {otpNotice && (
-                    <div className="card card-pad mb-12 text-xs muted" style={{ borderColor: 'var(--accent-line)' }}>
-                      {otpNotice}
-                    </div>
-                  )}
-
-                  {phoneOtpSent && (
-                    <div className="field fade-in">
-                      <div className="spread">
-                        <label className="label">6-digit SMS OTP</label>
-                        <button type="button" className="btn-ghost text-xs" style={{ color: 'var(--accent-2)' }} onClick={sendMobileSignupOtp} disabled={busy}>
-                          Resend
-                        </button>
-                      </div>
-                      <input
-                        className="input"
-                        inputMode="numeric"
-                        maxLength={6}
-                        autoFocus
-                        value={phoneOtp}
-                        onChange={(e) => setPhoneOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        placeholder="123456"
-                      />
-                    </div>
-                  )}
-
-                  <button className="btn btn-primary btn-lg btn-block" disabled={busy}>
-                    {busy ? 'Please wait…' : phoneOtpSent ? 'Verify OTP & Continue →' : 'Send 6-digit OTP'}
-                  </button>
-                </form>
-              )}
+              </form>
 
               <div className="divider">already a member?</div>
               <Link to="/login" className="btn btn-outline btn-block">Sign in instead</Link>
@@ -492,7 +370,7 @@ export default function Onboarding() {
                   className="btn btn-ghost btn-sm btn-block mt-8"
                   onClick={() => { setError(''); setStep(1); }}
                 >
-                  ← Change sign-up method
+                  ← Change email or Google sign-in
                 </button>
               )}
             </form>
@@ -642,15 +520,15 @@ export default function Onboarding() {
             </div>
           )}
 
-          {/* STEP 5: Optional Verify Account (Email & Mobile) */}
+          {/* STEP 5: Optional Verify Email */}
           {step === 5 && (
             <div>
               <div className="spread wrap gap-8 mb-6">
-                <h2 style={{ fontSize: 23 }}>Verify Your Account</h2>
+                <h2 style={{ fontSize: 23 }}>Verify Your Email</h2>
                 <span className="chip" style={{ fontSize: 11 }}>Optional · Skip anytime</span>
               </div>
               <p className="muted text-sm mb-16">
-                Verify your email or mobile number now to protect your account, or skip and verify later in Settings.
+                Verify your email address via OTP to protect your account, or skip and verify later in Settings.
               </p>
 
               <AccountVerifyPanel compact />
@@ -662,7 +540,7 @@ export default function Onboarding() {
                   onClick={finishOnboarding}
                   disabled={busy}
                 >
-                  {busy ? 'Finishing…' : user?.emailVerified || user?.phoneVerified ? 'Complete Setup & Enter GameRIN' : 'Skip & Enter GameRIN'}
+                  {busy ? 'Finishing…' : user?.emailVerified ? 'Complete Setup & Enter GameRIN' : 'Skip & Enter GameRIN'}
                 </button>
               </div>
             </div>

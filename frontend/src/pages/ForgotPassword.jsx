@@ -78,13 +78,13 @@ export default function ForgotPassword() {
           {step === 1 ? (
             <form onSubmit={requestOtp}>
               <div className="field">
-                <label className="label">Email, username, or mobile</label>
+                <label className="label">Username or email</label>
                 <input
                   className="input"
                   autoFocus
                   value={form.identifier}
                   onChange={(e) => setForm({ ...form, identifier: e.target.value })}
-                  placeholder="you@example.com or +919876543210"
+                  placeholder="you@example.com or suyogplays"
                   required
                 />
               </div>

@@ -20,3 +20,4 @@ oauthExchangeSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const OAuthExchange = model('OAuthExchange', oauthExchangeSchema);
 export default OAuthExchange;
+

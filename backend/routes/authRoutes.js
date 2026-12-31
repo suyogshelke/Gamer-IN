@@ -40,15 +40,7 @@ const displayNameRule = body('displayName')
 const registerRules = [
   usernameRule,
   displayNameRule,
-  body('email')
-    .optional({ values: 'falsy' })
-    .isString()
-    .trim()
-    .isEmail()
-    .withMessage('Enter a valid email address')
-    .normalizeEmail(),
-  body('phone').optional({ values: 'falsy' }).isString().trim(),
-  body('countryCode').optional({ values: 'falsy' }).isString().trim(),
+  body('email').isString().trim().isEmail().withMessage('Enter a valid email address').normalizeEmail(),
   body('accountType').optional().isIn(['user', 'creator']).withMessage('Invalid account type'),
   strictPasswordValidator('password'),
 ];
@@ -56,15 +48,6 @@ const registerRules = [
 const onboardingProfileRules = [
   usernameRule,
   displayNameRule,
-  body('email')
-    .optional({ values: 'falsy' })
-    .isString()
-    .trim()
-    .isEmail()
-    .withMessage('Enter a valid email address')
-    .normalizeEmail(),
-  body('phone').optional({ values: 'falsy' }).isString().trim(),
-  body('countryCode').optional({ values: 'falsy' }).isString().trim(),
   body('accountType').optional().isIn(['user', 'creator']).withMessage('Invalid account type'),
   strictPasswordValidator('password'),
 ];
@@ -72,12 +55,11 @@ const onboardingProfileRules = [
 const loginRules = [
   body('identifier')
     .isString()
-    .withMessage('Enter your email, username or mobile number')
+    .withMessage('Enter your email or username')
     .trim()
     .notEmpty()
-    .withMessage('Enter your email, username or mobile number'),
+    .withMessage('Enter your email or username'),
   body('password').isString().withMessage('Enter your password').notEmpty().withMessage('Enter your password'),
-  body('countryCode').optional({ values: 'falsy' }).isString().trim(),
 ];
 
 const passwordRules = [
@@ -86,7 +68,7 @@ const passwordRules = [
 ];
 
 const resetRules = [
-  body('identifier').isString().trim().notEmpty().withMessage('Enter your username, email or mobile number'),
+  body('identifier').isString().trim().notEmpty().withMessage('Enter your username or email'),
   body('otp').isString().trim().matches(/^\d{6}$/).withMessage('Enter the 6-digit OTP'),
   strictPasswordValidator('newPassword'),
 ];
@@ -97,7 +79,7 @@ const otpCodeRule = body('otp').isString().trim().matches(/^\d{6}$/).withMessage
 router.get('/providers', auth.getAuthProviders);
 router.get('/check-username', auth.checkUsername);
 
-// Classic Email/Username/Phone + Password auth
+// Classic Email/Username + Password auth
 router.post('/register', authLimiter, registerRules, validate, auth.register);
 router.post('/login', authLimiter, loginRules, validate, auth.login);
 router.post('/logout', auth.logout);
@@ -107,7 +89,7 @@ router.post(
   '/forgot-password',
   authLimiter,
   auth.otpLimiter,
-  [body('identifier').isString().trim().notEmpty().withMessage('Enter your email, username or mobile number')],
+  [body('identifier').isString().trim().notEmpty().withMessage('Enter your email or username')],
   validate,
   auth.forgotPassword
 );
@@ -126,30 +108,6 @@ router.post(
 );
 router.post('/google', authLimiter, auth.googleTokenLogin);
 
-// Mobile number OTP sign-in & signup
-router.post(
-  '/phone/send-otp',
-  authLimiter,
-  auth.otpLimiter,
-  [
-    body('phone').isString().trim().notEmpty().withMessage('Enter your mobile number'),
-    body('countryCode').optional({ values: 'falsy' }).isString().trim(),
-  ],
-  validate,
-  auth.phoneSendOtp
-);
-router.post(
-  '/phone/verify-otp',
-  authLimiter,
-  [
-    body('phone').isString().trim().notEmpty().withMessage('Enter your mobile number'),
-    body('countryCode').optional({ values: 'falsy' }).isString().trim(),
-    otpCodeRule,
-  ],
-  validate,
-  auth.phoneVerifyOtp
-);
-
 // Onboarding (compulsory credentials + skippable step persistence)
 router.put('/onboarding/profile', protect, onboardingProfileRules, validate, auth.completeOnboardingProfile);
 router.put(
@@ -165,7 +123,7 @@ router.put(
   auth.updateOnboardingStep
 );
 
-// Account verification (email & mobile OTP, usable during onboarding or later in Settings)
+// Email verification (usable during onboarding or later in Settings)
 router.post(
   '/verify/email/send',
   protect,
@@ -181,29 +139,6 @@ router.post(
   [body('email').optional({ values: 'falsy' }).isString().trim().isEmail().withMessage('Valid email required'), otpCodeRule],
   validate,
   auth.confirmEmailVerifyOtp
-);
-router.post(
-  '/verify/phone/send',
-  protect,
-  auth.otpLimiter,
-  [
-    body('phone').optional({ values: 'falsy' }).isString().trim(),
-    body('countryCode').optional({ values: 'falsy' }).isString().trim(),
-  ],
-  validate,
-  auth.sendPhoneVerifyOtp
-);
-router.post(
-  '/verify/phone/confirm',
-  protect,
-  authLimiter,
-  [
-    body('phone').optional({ values: 'falsy' }).isString().trim(),
-    body('countryCode').optional({ values: 'falsy' }).isString().trim(),
-    otpCodeRule,
-  ],
-  validate,
-  auth.confirmPhoneVerifyOtp
 );
 
 export default router;

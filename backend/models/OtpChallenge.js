@@ -3,14 +3,14 @@ import mongoose from 'mongoose';
 const { Schema, model } = mongoose;
 
 /**
- * Short-lived hashed OTP challenge for phone/email login and account verification.
+ * Short-lived hashed OTP challenge for account email verification.
  * Auto-expires in MongoDB via TTL index on `expiresAt`.
  */
 const otpChallengeSchema = new Schema(
   {
-    channel: { type: String, enum: ['phone', 'email'], required: true },
-    purpose: { type: String, enum: ['phone_auth', 'verify_phone', 'verify_email'], required: true },
-    target: { type: String, required: true, trim: true },
+    channel: { type: String, enum: ['email'], default: 'email', required: true },
+    purpose: { type: String, enum: ['verify_email'], default: 'verify_email', required: true },
+    target: { type: String, required: true, trim: true, lowercase: true },
     userId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     codeHash: { type: String, required: true },
     attempts: { type: Number, default: 0 },

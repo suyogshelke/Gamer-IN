@@ -251,7 +251,7 @@ export default function Settings() {
           </button>
         </Section>
 
-        <Section title="Account & verification" desc="Add or verify your email address and mobile number anytime.">
+        <Section title="Account & verification" desc="Verify your email address anytime to secure your account.">
           <div className="row gap-8 wrap mb-12">
             <span className="chip chip-accent">
               <Icon name={user.isCreator ? 'crown' : 'gamepad'} size={13} />

@@ -6,14 +6,12 @@ import asyncHandler from '../utils/asyncHandler.js';
 import { signToken } from '../utils/token.js';
 import { generateUniqueGamerId } from '../utils/gamerId.js';
 import { escapeRegex } from '../utils/text.js';
-import { normalizePhone, looksLikePhone } from '../utils/phone.js';
 import { validatePasswordStrength } from '../utils/passwordPolicy.js';
 import {
   sendPasswordResetOtp,
   sendAccountVerificationOtp,
   isEmailConfigured,
 } from '../services/emailService.js';
-import { isSmsConfigured, sendSmsOtp } from '../services/smsService.js';
 import {
   isGoogleOAuthConfigured,
   resolveAllowedReturnOrigin,
@@ -46,18 +44,23 @@ function assertAccountActive(user) {
   }
 }
 
-async function createAndDispatchOtp({ channel, purpose, target, userId = null, displayName = '', label = 'verification' }) {
-  const existing = await OtpChallenge.findOne({ channel, purpose, target }).sort({ lastSentAt: -1 });
+async function createAndDispatchEmailOtp({ target, userId = null, displayName = '' }) {
+  const existing = await OtpChallenge.findOne({
+    channel: 'email',
+    purpose: 'verify_email',
+    target,
+  }).sort({ lastSentAt: -1 });
+
   if (existing && Date.now() - existing.lastSentAt.getTime() < OTP_RESEND_COOLDOWN_MS) {
     const waitSec = Math.ceil((OTP_RESEND_COOLDOWN_MS - (Date.now() - existing.lastSentAt.getTime())) / 1000);
     throw new ApiError(429, `Please wait ${waitSec}s before requesting another code`);
   }
 
   const otp = crypto.randomInt(100000, 1000000).toString();
-  await OtpChallenge.deleteMany({ channel, purpose, target });
+  await OtpChallenge.deleteMany({ channel: 'email', purpose: 'verify_email', target });
   await OtpChallenge.create({
-    channel,
-    purpose,
+    channel: 'email',
+    purpose: 'verify_email',
     target,
     userId,
     codeHash: sha256(otp),
@@ -66,18 +69,14 @@ async function createAndDispatchOtp({ channel, purpose, target, userId = null, d
     expiresAt: new Date(Date.now() + OTP_TTL_MS),
   });
 
-  if (channel === 'phone') {
-    const sent = await sendSmsOtp(target, otp, label);
-    return { delivered: sent, providerConfigured: isSmsConfigured() };
-  }
   const sent = await sendAccountVerificationOtp(target, displayName, otp);
   return { delivered: sent, providerConfigured: isEmailConfigured() };
 }
 
-async function verifyAndConsumeOtp({ channel, purpose, target, otp }) {
+async function verifyAndConsumeEmailOtp({ target, otp }) {
   const challenge = await OtpChallenge.findOne({
-    channel,
-    purpose,
+    channel: 'email',
+    purpose: 'verify_email',
     target,
     expiresAt: { $gt: new Date() },
   }).sort({ createdAt: -1 });
@@ -133,13 +132,12 @@ async function findOrCreateGoogleUser(profile) {
   return { user, isNewUser: true };
 }
 
-/** GET /api/auth/providers - advertises which OAuth / OTP channels have real provider keys configured. */
+/** GET /api/auth/providers */
 export const getAuthProviders = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     data: {
       googleConfigured: isGoogleOAuthConfigured(),
-      smsConfigured: isSmsConfigured(),
       emailConfigured: isEmailConfigured(),
     },
   });
@@ -147,44 +145,33 @@ export const getAuthProviders = asyncHandler(async (req, res) => {
 
 /**
  * POST /api/auth/register
- * Registers a user or creator with compulsory credentials (email or phone,
- * username, password, profile name) and stores the record in MongoDB at once.
+ * Registers a user or creator with compulsory credentials (email, username,
+ * password, profile name) and stores the record in MongoDB at once.
  */
 export const register = asyncHandler(async (req, res) => {
-  const { username, email, phone, countryCode, password, displayName, accountType, platforms } = req.body;
+  const { username, email, password, displayName, accountType, platforms } = req.body;
 
   const cleanUsername = String(username || '').trim().toLowerCase();
-  const cleanEmail = email ? String(email).trim().toLowerCase() : undefined;
-  const cleanPhone = phone ? normalizePhone(phone, countryCode) : undefined;
+  const cleanEmail = String(email || '').trim().toLowerCase();
   const cleanDisplayName = String(displayName || '').trim();
 
-  if (phone && !cleanPhone) {
-    throw ApiError.badRequest('Enter a valid mobile number with country code', {
-      phone: 'Invalid mobile number',
-    });
-  }
-  if (!cleanEmail && !cleanPhone) {
-    throw ApiError.badRequest('Provide an email address or mobile number');
-  }
   if (!cleanDisplayName) {
     throw ApiError.badRequest('Profile name is required', { displayName: 'Profile name is required' });
   }
   const pwErr = validatePasswordStrength(password);
   if (pwErr) throw ApiError.badRequest(pwErr, { password: pwErr });
 
-  const checks = [{ username: cleanUsername }];
-  if (cleanEmail) checks.push({ email: cleanEmail });
-  if (cleanPhone) checks.push({ phone: cleanPhone });
+  const existing = await User.findOne({
+    $or: [{ username: cleanUsername }, { email: cleanEmail }],
+  })
+    .select('username email')
+    .lean();
 
-  const existing = await User.findOne({ $or: checks }).select('username email phone').lean();
   if (existing) {
     if (existing.username === cleanUsername) {
       throw ApiError.conflict('That username is already taken');
     }
-    if (cleanEmail && existing.email === cleanEmail) {
-      throw ApiError.conflict('An account with that email already exists');
-    }
-    throw ApiError.conflict('An account with that mobile number already exists');
+    throw ApiError.conflict('An account with that email already exists');
   }
 
   const isCreator = accountType === 'creator';
@@ -192,8 +179,7 @@ export const register = asyncHandler(async (req, res) => {
 
   const user = await User.create({
     username: cleanUsername,
-    ...(cleanEmail ? { email: cleanEmail } : {}),
-    ...(cleanPhone ? { phone: cleanPhone } : {}),
+    email: cleanEmail,
     password,
     displayName: cleanDisplayName,
     gamerId,
@@ -214,30 +200,29 @@ export const register = asyncHandler(async (req, res) => {
 
 /**
  * POST /api/auth/login
- * Accepts email, username, or mobile number alongside password.
+ * Accepts email or username alongside password.
  */
 export const login = asyncHandler(async (req, res) => {
-  const { identifier, password, countryCode } = req.body;
+  const { identifier, password } = req.body;
   const key = String(identifier || '').trim();
-  const maybePhone = normalizePhone(key, countryCode);
 
-  const orClauses = [
-    { email: key.toLowerCase() },
-    { username: new RegExp(`^${escapeRegex(key)}$`, 'i') },
-  ];
-  if (maybePhone) orClauses.push({ phone: maybePhone });
+  const user = await User.findOne({
+    $or: [
+      { email: key.toLowerCase() },
+      { username: new RegExp(`^${escapeRegex(key)}$`, 'i') },
+    ],
+  }).select('+password');
 
-  const user = await User.findOne({ $or: orClauses }).select('+password');
-  if (!user) throw ApiError.unauthorized('Incorrect credentials or password');
+  if (!user) throw ApiError.unauthorized('Incorrect username/email or password');
 
   if (!user.password) {
     throw ApiError.unauthorized(
-      'This account uses Google or Mobile OTP sign-in and has not finished setting a password yet. Sign in with Google or Mobile OTP to continue setup.'
+      'This Google account has not finished setting a password yet. Sign in with Google to finish setup.'
     );
   }
 
   const match = await user.comparePassword(password);
-  if (!match) throw ApiError.unauthorized('Incorrect credentials or password');
+  if (!match) throw ApiError.unauthorized('Incorrect username/email or password');
 
   assertAccountActive(user);
 
@@ -355,88 +340,10 @@ export const googleTokenLogin = asyncHandler(async (req, res) => {
   });
 });
 
-/** POST /api/auth/phone/send-otp */
-export const phoneSendOtp = asyncHandler(async (req, res) => {
-  const phone = normalizePhone(req.body.phone, req.body.countryCode);
-  if (!phone) {
-    throw ApiError.badRequest('Enter a valid mobile number with country code', {
-      phone: 'Invalid mobile number',
-    });
-  }
-
-  const { providerConfigured } = await createAndDispatchOtp({
-    channel: 'phone',
-    purpose: 'phone_auth',
-    target: phone,
-    label: 'mobile login',
-  });
-
-  res.json({
-    success: true,
-    data: {
-      phone,
-      smsConfigured: providerConfigured,
-      message: providerConfigured
-        ? `A 6-digit login code was sent to ${phone}`
-        : `SMS provider is not configured on this server — check the backend console for the 6-digit code sent to ${phone}`,
-    },
-  });
-});
-
-/** POST /api/auth/phone/verify-otp */
-export const phoneVerifyOtp = asyncHandler(async (req, res) => {
-  const phone = normalizePhone(req.body.phone, req.body.countryCode);
-  if (!phone) {
-    throw ApiError.badRequest('Enter a valid mobile number with country code', {
-      phone: 'Invalid mobile number',
-    });
-  }
-
-  await verifyAndConsumeOtp({
-    channel: 'phone',
-    purpose: 'phone_auth',
-    target: phone,
-    otp: req.body.otp,
-  });
-
-  let user = await User.findOne({ phone }).select('+password');
-  let isNewUser = false;
-
-  if (user) {
-    assertAccountActive(user);
-    user.phoneVerified = true;
-    const providers = new Set(user.authProviders || []);
-    providers.add('phone');
-    user.authProviders = [...providers];
-    user.lastActiveAt = new Date();
-    await user.save({ validateBeforeSave: false });
-  } else {
-    user = await User.create({
-      phone,
-      phoneVerified: true,
-      authProviders: ['phone'],
-      onboardingCompleted: false,
-      onboardingStep: 'credentials',
-      lastActiveAt: new Date(),
-    });
-    isNewUser = true;
-  }
-
-  const token = signToken(user);
-  res.json({
-    success: true,
-    data: {
-      user: user.toPrivateJSON(),
-      token,
-      isNewUser: isNewUser || !user.onboardingCompleted,
-    },
-  });
-});
-
 /**
  * PUT /api/auth/onboarding/profile
  * Completes the mandatory setup steps (username, password, profile name) for
- * accounts created via Google Sign-In or Mobile OTP, persisting directly to MongoDB.
+ * accounts created via Google Sign-In, persisting directly to MongoDB.
  */
 export const completeOnboardingProfile = asyncHandler(async (req, res) => {
   const user = await User.findById(req.userId).select('+password +googleId');
@@ -447,37 +354,24 @@ export const completeOnboardingProfile = asyncHandler(async (req, res) => {
     throw ApiError.conflict('Account setup is already completed');
   }
 
-  const { username, password, displayName, accountType, email, phone, countryCode } = req.body;
+  const { username, password, displayName, accountType } = req.body;
   const cleanUsername = String(username || '').trim().toLowerCase();
   const cleanDisplayName = String(displayName || '').trim();
-  const cleanEmail = email ? String(email).trim().toLowerCase() : undefined;
-  const cleanPhone = phone ? normalizePhone(phone, countryCode) : undefined;
 
   if (!cleanDisplayName) {
     throw ApiError.badRequest('Profile name is required', { displayName: 'Profile name is required' });
   }
   const pwErr = validatePasswordStrength(password);
   if (pwErr) throw ApiError.badRequest(pwErr, { password: pwErr });
-  if (phone && !cleanPhone) {
-    throw ApiError.badRequest('Invalid mobile number', { phone: 'Invalid mobile number' });
-  }
 
-  const clashFilters = [{ username: cleanUsername, _id: { $ne: user._id } }];
-  if (cleanEmail && !user.email) clashFilters.push({ email: cleanEmail, _id: { $ne: user._id } });
-  if (cleanPhone && !user.phone) clashFilters.push({ phone: cleanPhone, _id: { $ne: user._id } });
-
-  const clash = await User.findOne({ $or: clashFilters }).select('username email phone').lean();
-  if (clash) {
-    if (clash.username === cleanUsername) throw ApiError.conflict('That username is already taken');
-    if (cleanEmail && clash.email === cleanEmail) throw ApiError.conflict('Email is already in use');
-    throw ApiError.conflict('Mobile number is already in use');
-  }
+  const clash = await User.findOne({ username: cleanUsername, _id: { $ne: user._id } })
+    .select('username')
+    .lean();
+  if (clash) throw ApiError.conflict('That username is already taken');
 
   user.username = cleanUsername;
   user.displayName = cleanDisplayName;
   user.password = password;
-  if (cleanEmail && !user.email) user.email = cleanEmail;
-  if (cleanPhone && !user.phone) user.phone = cleanPhone;
 
   if (!user.gamerId) {
     user.gamerId = await generateUniqueGamerId(User, cleanUsername);
@@ -533,13 +427,10 @@ export const sendEmailVerifyOtp = asyncHandler(async (req, res) => {
   const taken = await User.exists({ email: targetEmail, _id: { $ne: user._id } });
   if (taken) throw ApiError.conflict('Another account already uses that email');
 
-  const { providerConfigured } = await createAndDispatchOtp({
-    channel: 'email',
-    purpose: 'verify_email',
+  const { providerConfigured } = await createAndDispatchEmailOtp({
     target: targetEmail,
     userId: user._id,
     displayName: user.displayName || user.username,
-    label: 'email verification',
   });
 
   res.json({
@@ -565,9 +456,7 @@ export const confirmEmailVerifyOtp = asyncHandler(async (req, res) => {
     throw ApiError.badRequest('Enter a valid email address');
   }
 
-  await verifyAndConsumeOtp({
-    channel: 'email',
-    purpose: 'verify_email',
+  await verifyAndConsumeEmailOtp({
     target: targetEmail,
     otp: req.body.otp,
   });
@@ -577,74 +466,6 @@ export const confirmEmailVerifyOtp = asyncHandler(async (req, res) => {
 
   user.email = targetEmail;
   user.emailVerified = true;
-  await user.save({ validateBeforeSave: false });
-
-  res.json({ success: true, data: { user: user.toPrivateJSON() } });
-});
-
-/** POST /api/auth/verify/phone/send */
-export const sendPhoneVerifyOtp = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.userId);
-  if (!user) throw ApiError.unauthorized();
-  assertAccountActive(user);
-
-  const targetPhone = normalizePhone(req.body.phone || user.phone, req.body.countryCode);
-  if (!targetPhone) {
-    throw ApiError.badRequest('Enter a valid mobile number with country code', {
-      phone: 'Invalid mobile number',
-    });
-  }
-
-  const taken = await User.exists({ phone: targetPhone, _id: { $ne: user._id } });
-  if (taken) throw ApiError.conflict('Another account already uses that mobile number');
-
-  const { providerConfigured } = await createAndDispatchOtp({
-    channel: 'phone',
-    purpose: 'verify_phone',
-    target: targetPhone,
-    userId: user._id,
-    displayName: user.displayName || user.username,
-    label: 'mobile verification',
-  });
-
-  res.json({
-    success: true,
-    data: {
-      phone: targetPhone,
-      smsConfigured: providerConfigured,
-      message: providerConfigured
-        ? `Verification code sent to ${targetPhone}`
-        : `SMS provider is not configured — check the backend console for the verification code sent to ${targetPhone}`,
-    },
-  });
-});
-
-/** POST /api/auth/verify/phone/confirm */
-export const confirmPhoneVerifyOtp = asyncHandler(async (req, res) => {
-  const user = await User.findById(req.userId).select('+password');
-  if (!user) throw ApiError.unauthorized();
-  assertAccountActive(user);
-
-  const targetPhone = normalizePhone(req.body.phone || user.phone, req.body.countryCode);
-  if (!targetPhone) {
-    throw ApiError.badRequest('Enter a valid mobile number with country code');
-  }
-
-  await verifyAndConsumeOtp({
-    channel: 'phone',
-    purpose: 'verify_phone',
-    target: targetPhone,
-    otp: req.body.otp,
-  });
-
-  const taken = await User.exists({ phone: targetPhone, _id: { $ne: user._id } });
-  if (taken) throw ApiError.conflict('Another account already uses that mobile number');
-
-  user.phone = targetPhone;
-  user.phoneVerified = true;
-  const providers = new Set(user.authProviders || []);
-  providers.add('phone');
-  user.authProviders = [...providers];
   await user.save({ validateBeforeSave: false });
 
   res.json({ success: true, data: { user: user.toPrivateJSON() } });
@@ -709,16 +530,14 @@ export const otpLimiter = rateLimit({
 /** POST /api/auth/forgot-password */
 export const forgotPassword = asyncHandler(async (req, res) => {
   const key = String(req.body.identifier || '').trim();
-  const maybePhone = looksLikePhone(key) ? normalizePhone(key) : null;
-  const clauses = [{ email: key.toLowerCase() }, { username: new RegExp(`^${escapeRegex(key)}$`, 'i') }];
-  if (maybePhone) clauses.push({ phone: maybePhone });
-
-  const user = await User.findOne({ $or: clauses });
+  const user = await User.findOne({
+    $or: [{ email: key.toLowerCase() }, { username: new RegExp(`^${escapeRegex(key)}$`, 'i') }],
+  });
 
   const generic = {
     message: isEmailConfigured()
-      ? 'If that account exists, a reset code is on its way'
-      : 'If that account exists, a reset code has been generated (check server console if SMTP/SMS is not configured)',
+      ? 'If that account exists, a reset code is on its way to your email'
+      : 'If that account exists, a reset code has been generated (SMTP is not configured - check the server console)',
     emailConfigured: isEmailConfigured(),
   };
 
@@ -730,12 +549,8 @@ export const forgotPassword = asyncHandler(async (req, res) => {
   user.resetPasswordOtpAttempts = 0;
   await user.save({ validateBeforeSave: false });
 
-  if (user.email) {
-    const sent = await sendPasswordResetOtp(user, otp);
-    if (!sent) console.log(`[GameRIN] Password reset OTP for ${user.email}: ${otp}`);
-  } else if (user.phone) {
-    await sendSmsOtp(user.phone, otp, 'password reset');
-  }
+  const sent = await sendPasswordResetOtp(user, otp);
+  if (!sent) console.log(`[GameRIN] Password reset OTP for ${user.email}: ${otp}`);
 
   res.json({ success: true, data: generic });
 });
@@ -744,12 +559,9 @@ export const forgotPassword = asyncHandler(async (req, res) => {
 export const resetPassword = asyncHandler(async (req, res) => {
   const { identifier, otp, newPassword } = req.body;
   const key = String(identifier || '').trim();
-  const maybePhone = looksLikePhone(key) ? normalizePhone(key) : null;
-  const clauses = [{ email: key.toLowerCase() }, { username: new RegExp(`^${escapeRegex(key)}$`, 'i') }];
-  if (maybePhone) clauses.push({ phone: maybePhone });
 
   const user = await User.findOne({
-    $or: clauses,
+    $or: [{ email: key.toLowerCase() }, { username: new RegExp(`^${escapeRegex(key)}$`, 'i') }],
     resetPasswordOtp: { $exists: true, $ne: null },
     resetPasswordOtpExpire: { $gt: Date.now() },
   });
@@ -792,14 +604,10 @@ export default {
   googleCallback,
   googleExchange,
   googleTokenLogin,
-  phoneSendOtp,
-  phoneVerifyOtp,
   completeOnboardingProfile,
   updateOnboardingStep,
   sendEmailVerifyOtp,
   confirmEmailVerifyOtp,
-  sendPhoneVerifyOtp,
-  confirmPhoneVerifyOtp,
   logout,
   getMe,
   changePassword,
