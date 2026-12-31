@@ -1085,6 +1085,22 @@ button.notif:last-child { border-bottom: none; }
 .friend-chip:hover { border-color: var(--glass-border-strong); color: var(--text); transform: translateY(-1px); }
 .friend-chip.active { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-2); }
 
+/* Moderation stats dashboard */
+.stats-grid { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 680px) {
+  .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.stat-card {
+  padding: 14px 16px;
+  border-radius: var(--r);
+  background: var(--glass);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow);
+}
+.stat-card-value { font-family: var(--font-display); font-size: 24px; font-weight: 800; line-height: 1.1; margin-top: 6px; }
+
 @media (prefers-reduced-motion: reduce) {
   body::before, body::after, .fade-in, .toast, .toast-progress, .nav-badge, .level-fill::after, .action-btn.liked .ico {
     animation: none !important;
