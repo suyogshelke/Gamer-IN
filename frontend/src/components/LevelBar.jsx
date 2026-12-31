@@ -1,4 +1,5 @@
 import { compactNumber } from '../utils/format.js';
+import Icon from './Icon.jsx';
 
 /**
  * Level + reputation progress bar. Reads the `levelProgress` object the backend
@@ -12,7 +13,7 @@ export default function LevelBar({ progress, reputation, showNumbers = true }) {
   return (
     <div>
       <div className="spread" style={{ marginBottom: 7 }}>
-        <span className="badge badge-level">⬢ Level {level}</span>
+        <span className="badge badge-level"><Icon name="sparkles" size={12} /> Level {level}</span>
         {showNumbers && (
           <span className="text-sm muted">
             <b style={{ color: 'var(--text)' }}>{compactNumber(reputation ?? p.reputation ?? 0)}</b> rep

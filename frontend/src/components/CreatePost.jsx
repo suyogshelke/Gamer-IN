@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react';
 import Avatar from './Avatar.jsx';
+import Icon, { PlatformIcon } from './Icon.jsx';
 import { postsApi, gamesApi } from '../services/endpoints.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
-import { PLATFORMS, PLATFORM_EMOJI } from '../utils/constants.js';
+import { PLATFORMS } from '../utils/constants.js';
 import { useDebounce } from '../hooks/useAsync.js';
 
 const MAX_MEDIA = 4;
@@ -121,7 +122,9 @@ export default function CreatePost({ communityId, communityName, onCreated, plac
               {files.map((f, i) => (
                 <div className="media-preview" key={i} style={{ margin: 0 }}>
                   {f.type === 'video' ? <video src={f.url} /> : <img src={f.url} alt="" />}
-                  <button className="media-preview-remove" onClick={() => removeFile(i)}>✕</button>
+                  <button className="media-preview-remove" onClick={() => removeFile(i)} aria-label="Remove attachment">
+                    <Icon name="close" size={14} />
+                  </button>
                 </div>
               ))}
             </div>
@@ -129,8 +132,18 @@ export default function CreatePost({ communityId, communityName, onCreated, plac
 
           {(game || platform) && (
             <div className="row gap-8 wrap mt-12">
-              {game && <span className="chip chip-accent">🎮 {game.shortName || game.title} <button onClick={() => setGame(null)} style={{ marginLeft: 4 }}>✕</button></span>}
-              {platform && <span className="chip">{PLATFORM_EMOJI[platform]} {platform} <button onClick={() => setPlatform('')} style={{ marginLeft: 4 }}>✕</button></span>}
+              {game && (
+                <span className="chip chip-accent">
+                  <Icon name="gamepad" size={13} /> {game.shortName || game.title}
+                  <button onClick={() => setGame(null)} style={{ marginLeft: 4, display: 'inline-flex' }} aria-label="Remove game"><Icon name="close" size={12} /></button>
+                </span>
+              )}
+              {platform && (
+                <span className="chip">
+                  <PlatformIcon platform={platform} size={13} /> {platform}
+                  <button onClick={() => setPlatform('')} style={{ marginLeft: 4, display: 'inline-flex' }} aria-label="Remove platform"><Icon name="close" size={12} /></button>
+                </span>
+              )}
             </div>
           )}
 
@@ -152,7 +165,7 @@ export default function CreatePost({ communityId, communityName, onCreated, plac
                       style={{ justifyContent: 'flex-start' }}
                       onClick={() => { setGame(g); setShowGamePicker(false); setGameQuery(''); }}
                     >
-                      🎮 {g.title}
+                      <Icon name="gamepad" size={15} /> {g.title}
                     </button>
                   ))}
                 </div>
@@ -162,10 +175,10 @@ export default function CreatePost({ communityId, communityName, onCreated, plac
 
           <div className="composer-tools">
             <button className="composer-tool" onClick={() => fileRef.current?.click()} disabled={files.length >= MAX_MEDIA}>
-              🖼️ Media
+              <Icon name="image" size={16} /> Media
             </button>
             <button className="composer-tool" onClick={() => setShowGamePicker((v) => !v)}>
-              🎮 Game
+              <Icon name="gamepad" size={16} /> Game
             </button>
             <select className="select" style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }} value={platform} onChange={(e) => setPlatform(e.target.value)}>
               <option value="">Platform</option>

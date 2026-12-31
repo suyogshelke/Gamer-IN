@@ -5,8 +5,10 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { compactNumber } from '../utils/format.js';
 import { gradientFor } from '../utils/constants.js';
+import Icon from './Icon.jsx';
 
 const TYPE_LABEL = { game: 'Game', platform: 'Platform', genre: 'Genre' };
+const TYPE_ICON = { game: 'gamepad', platform: 'monitor', genre: 'hash' };
 
 /** Community tile with an inline join/leave toggle. */
 export default function CommunityCard({ community, onChange }) {
@@ -45,12 +47,13 @@ export default function CommunityCard({ community, onChange }) {
       <div className="row gap-12">
         <div
           style={{
-            width: 48, height: 48, borderRadius: 12, flexShrink: 0,
-            display: 'grid', placeItems: 'center', fontSize: 24,
+            width: 48, height: 48, borderRadius: 13, flexShrink: 0,
+            display: 'grid', placeItems: 'center', color: '#fff',
             background: gradientFor(community.slug || community.name),
+            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.28)',
           }}
         >
-          {community.emoji || '👥'}
+          <Icon name={TYPE_ICON[community.type] || 'community'} size={22} />
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="post-author-name nowrap">{community.name}</div>

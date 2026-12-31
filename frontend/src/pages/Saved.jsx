@@ -21,7 +21,7 @@ export default function Saved() {
         error={error}
         onRetry={reload}
         isEmpty={!items.length}
-        emptyEmoji="🔖"
+        emptyIcon="bookmark"
         emptyTitle="Nothing saved yet"
         emptyText="Tap the bookmark on any post to keep it here for later."
       >

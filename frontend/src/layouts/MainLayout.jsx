@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { searchApi, notificationsApi } from '../services/endpoints.js';
 import { useDebounce } from '../hooks/useAsync.js';
 import Avatar from '../components/Avatar.jsx';
+import Icon from '../components/Icon.jsx';
 import { NAV_ITEMS } from '../utils/constants.js';
 
 function TopSearch() {
@@ -45,7 +46,7 @@ function TopSearch() {
 
   return (
     <form className="searchbar" ref={boxRef} onSubmit={goSearch} autoComplete="off">
-      <span className="ico">🔍</span>
+      <span className="ico"><Icon name="search" size={16} /></span>
       <input
         placeholder="Search gamers, games, communities…"
         value={q}
@@ -76,7 +77,7 @@ function TopSearch() {
               <div className="search-section-label">Games</div>
               {results.games.map((g) => (
                 <Link key={g._id} to={`/games/${g.slug}`} className="search-result" onClick={() => setOpen(false)}>
-                  <span style={{ fontSize: 18 }}>🎮</span>
+                  <span className="dim"><Icon name="gamepad" size={17} /></span>
                   <div className="nowrap" style={{ fontWeight: 600, fontSize: 14 }}>{g.title}</div>
                 </Link>
               ))}
@@ -88,7 +89,7 @@ function TopSearch() {
               <div className="search-section-label">Communities</div>
               {results.communities.map((c) => (
                 <Link key={c._id} to={`/communities/${c.slug}`} className="search-result" onClick={() => setOpen(false)}>
-                  <span style={{ fontSize: 18 }}>{c.emoji || '👥'}</span>
+                  <span className="dim"><Icon name="community" size={17} /></span>
                   <div className="nowrap" style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
                 </Link>
               ))}
@@ -143,36 +144,36 @@ export default function MainLayout() {
         <nav className="nav">
           {NAV_ITEMS.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <span className="ico">{item.icon}</span>
+              <span className="ico"><Icon name={item.icon} size={18} /></span>
               <span>{item.label}</span>
             </NavLink>
           ))}
           {isAuthed && (
             <NavLink to="/notifications" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <span className="ico">🔔</span>
+              <span className="ico"><Icon name="bell" size={18} /></span>
               <span>Notifications</span>
               {unread > 0 && <span className="nav-badge">{unread > 99 ? '99+' : unread}</span>}
             </NavLink>
           )}
           {isAuthed && (
             <NavLink to="/saved" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <span className="ico">🔖</span>
+              <span className="ico"><Icon name="bookmark" size={18} /></span>
               <span>Saved</span>
             </NavLink>
           )}
           {isAuthed && user?.role === 'admin' && (
             <NavLink to="/admin" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <span className="ico">🛡️</span>
+              <span className="ico"><Icon name="shield" size={18} /></span>
               <span>Moderation</span>
             </NavLink>
           )}
           <NavLink to={isAuthed ? '/profile' : '/login'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-            <span className="ico">👤</span>
+            <span className="ico"><Icon name="user" size={18} /></span>
             <span>Profile</span>
           </NavLink>
           {isAuthed && (
             <NavLink to="/settings" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <span className="ico">⚙️</span>
+              <span className="ico"><Icon name="settings" size={18} /></span>
               <span>Settings</span>
             </NavLink>
           )}
@@ -185,7 +186,9 @@ export default function MainLayout() {
               <div className="nowrap" style={{ fontWeight: 600, fontSize: 14 }}>{user.displayName || user.username}</div>
               <div className="text-xs dim nowrap">Lv {user.level ?? 1} · {user.gamerId}</div>
             </div>
-            <button className="btn-icon btn-ghost" title="Sign out" onClick={(e) => { e.preventDefault(); onLogout(); }}>⏻</button>
+            <button className="btn-icon btn-ghost" title="Sign out" aria-label="Sign out" onClick={(e) => { e.preventDefault(); onLogout(); }}>
+              <Icon name="logout" size={16} />
+            </button>
           </Link>
         ) : (
           <Link to="/login" className="btn btn-primary btn-block">Sign in</Link>
@@ -199,11 +202,11 @@ export default function MainLayout() {
       </main>
 
       <nav className="mobile-nav">
-        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')}>🏠</NavLink>
-        <NavLink to="/explore" className={({ isActive }) => (isActive ? 'active' : '')}>🔥</NavLink>
-        <NavLink to="/games" className={({ isActive }) => (isActive ? 'active' : '')}>🎮</NavLink>
-        <NavLink to="/search" className={({ isActive }) => (isActive ? 'active' : '')}>🔍</NavLink>
-        <NavLink to={isAuthed ? '/profile' : '/login'} className={({ isActive }) => (isActive ? 'active' : '')}>👤</NavLink>
+        <NavLink to="/" end className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Home"><Icon name="home" size={20} /></NavLink>
+        <NavLink to="/explore" className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Explore"><Icon name="flame" size={20} /></NavLink>
+        <NavLink to="/games" className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Games"><Icon name="gamepad" size={20} /></NavLink>
+        <NavLink to="/search" className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Search"><Icon name="search" size={20} /></NavLink>
+        <NavLink to={isAuthed ? '/profile' : '/login'} className={({ isActive }) => (isActive ? 'active' : '')} aria-label="Profile"><Icon name="user" size={20} /></NavLink>
       </nav>
     </div>
   );

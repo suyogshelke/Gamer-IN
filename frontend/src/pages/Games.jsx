@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Page from '../components/Page.jsx';
 import GameCard from '../components/GameCard.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { usePaginated, useDebounce } from '../hooks/useAsync.js';
 import { gamesApi } from '../services/endpoints.js';
@@ -22,7 +23,7 @@ export default function Games() {
   const rail = (
     <>
       <div className="widget">
-        <div className="widget-title">🎮 Filter</div>
+        <div className="widget-title"><Icon name="filter" size={16} /> Filter</div>
         <div className="field">
           <label className="label">Platform</label>
           <select className="select" value={platform} onChange={(e) => setPlatform(e.target.value)}>
@@ -66,7 +67,7 @@ export default function Games() {
         error={error}
         onRetry={reload}
         isEmpty={!items.length}
-        emptyEmoji="🎮"
+        emptyIcon="gamepad"
         emptyTitle="No games found"
         emptyText="Try a different search or filter."
       >

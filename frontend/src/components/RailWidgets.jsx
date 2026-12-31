@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { gamesApi, usersApi, searchApi, communitiesApi } from '../services/endpoints.js';
 import Avatar from './Avatar.jsx';
 import FollowButton from './FollowButton.jsx';
+import Icon from './Icon.jsx';
 import { compactNumber } from '../utils/format.js';
 import { gradientFor } from '../utils/constants.js';
 
@@ -13,7 +14,7 @@ export function TrendingGamesWidget() {
   if (!games.length) return null;
   return (
     <div className="widget">
-      <div className="widget-title">🔥 Trending games</div>
+      <div className="widget-title"><Icon name="flame" size={16} /> Trending games</div>
       {games.map((g, i) => (
         <Link key={g._id} to={`/games/${g.slug}`} className="widget-row">
           <span className="dim" style={{ width: 16, fontWeight: 700 }}>{i + 1}</span>
@@ -34,7 +35,7 @@ export function SuggestedUsersWidget() {
   if (!users.length) return null;
   return (
     <div className="widget">
-      <div className="widget-title">⭐ Suggested gamers</div>
+      <div className="widget-title"><Icon name="star" size={16} /> Suggested gamers</div>
       {users.map((u) => (
         <div key={u._id} className="widget-row">
           <Avatar user={u} size={38} />
@@ -58,11 +59,11 @@ export function PopularCommunitiesWidget() {
   if (!items.length) return null;
   return (
     <div className="widget">
-      <div className="widget-title">👥 Popular communities</div>
+      <div className="widget-title"><Icon name="community" size={16} /> Popular communities</div>
       {items.map((c) => (
         <Link key={c._id} to={`/communities/${c.slug}`} className="widget-row">
-          <div style={{ width: 36, height: 36, borderRadius: 10, display: 'grid', placeItems: 'center', fontSize: 18, background: gradientFor(c.slug) }}>
-            {c.emoji || '👥'}
+          <div style={{ width: 36, height: 36, borderRadius: 10, display: 'grid', placeItems: 'center', color: '#fff', background: gradientFor(c.slug) }}>
+            <Icon name="community" size={17} />
           </div>
           <div className="grow" style={{ minWidth: 0 }}>
             <div className="nowrap" style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
@@ -84,7 +85,7 @@ export function TrendingTagsWidget({ tags }) {
   if (!list?.length) return null;
   return (
     <div className="widget">
-      <div className="widget-title"># Trending tags</div>
+      <div className="widget-title"><Icon name="hash" size={16} /> Trending tags</div>
       <div className="row gap-8 wrap">
         {list.slice(0, 12).map((t) => (
           <Link key={t.tag} to={`/tags/${t.tag}`} className="chip">#{t.tag}</Link>

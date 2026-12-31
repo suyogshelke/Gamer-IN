@@ -5,6 +5,7 @@ import PostCard from '../components/PostCard.jsx';
 import CreatePost from '../components/CreatePost.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { useAsync, usePaginated } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -58,7 +59,7 @@ export default function CommunityDetails() {
     <>
       {moderators.length > 0 && (
         <div className="widget">
-          <div className="widget-title">🛡️ Moderators</div>
+          <div className="widget-title"><Icon name="shield" size={16} /> Moderators</div>
           {moderators.map((u) => (
             <div key={u._id} className="widget-row">
               <Avatar user={u} size={36} />
@@ -85,8 +86,8 @@ export default function CommunityDetails() {
               <div style={{ height: 96, background: gradientFor(community.slug || community.name) }} />
               <div className="card-pad" style={{ marginTop: -34 }}>
                 <div className="row gap-12" style={{ alignItems: 'flex-end' }}>
-                  <div style={{ width: 68, height: 68, borderRadius: 16, display: 'grid', placeItems: 'center', fontSize: 34, background: 'var(--surface-2)', border: '3px solid var(--surface)' }}>
-                    {community.emoji || '👥'}
+                  <div style={{ width: 68, height: 68, borderRadius: 16, display: 'grid', placeItems: 'center', color: 'var(--accent-2)', background: 'var(--surface-2)', border: '3px solid var(--surface)' }}>
+                    <Icon name="community" size={30} />
                   </div>
                   <div className="grow" style={{ minWidth: 0, paddingBottom: 4 }}>
                     <h1 style={{ fontSize: 24 }}>{community.name}</h1>
@@ -98,7 +99,7 @@ export default function CommunityDetails() {
                 </div>
                 {community.description && <p className="muted mt-12" style={{ lineHeight: 1.6 }}>{community.description}</p>}
                 {community.game && (
-                  <div className="mt-12"><Link to={`/games/${community.game.slug}`} className="chip chip-accent">🎮 {community.game.title}</Link></div>
+                  <div className="mt-12"><Link to={`/games/${community.game.slug}`} className="chip chip-accent"><Icon name="gamepad" size={13} /> {community.game.title}</Link></div>
                 )}
               </div>
             </div>
@@ -112,7 +113,7 @@ export default function CommunityDetails() {
               error={posts.error}
               onRetry={posts.reload}
               isEmpty={!posts.items.length}
-              emptyEmoji="💬"
+              emptyIcon="comment"
               emptyTitle="No posts here yet"
               emptyText={member ? 'Start the conversation.' : 'Join to start posting.'}
             >

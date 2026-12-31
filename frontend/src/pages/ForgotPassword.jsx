@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authApi } from '../services/endpoints.js';
+import Icon from '../components/Icon.jsx';
 
 export default function ForgotPassword() {
   const navigate = useNavigate();
@@ -116,12 +117,13 @@ export default function ForgotPassword() {
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
                     style={{
                       position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
-                      background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)'
+                      background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', display: 'grid', placeItems: 'center'
                     }}
                   >
-                    {showPassword ? '👁️' : '👁️‍🗨️'}
+                    <Icon name={showPassword ? 'eyeOff' : 'eye'} size={17} />
                   </button>
                 </div>
               </div>

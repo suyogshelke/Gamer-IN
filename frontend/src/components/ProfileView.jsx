@@ -8,17 +8,18 @@ import GameCard from './GameCard.jsx';
 import CommunityCard from './CommunityCard.jsx';
 import AchievementCard from './AchievementCard.jsx';
 import Loadable from './Loadable.jsx';
+import Icon, { PlatformIcon } from './Icon.jsx';
 import { useAsync, usePaginated } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { usersApi } from '../services/endpoints.js';
 import { compactNumber, monthYear } from '../utils/format.js';
-import { PLATFORM_EMOJI, gradientFor } from '../utils/constants.js';
+import { gradientFor } from '../utils/constants.js';
 
 const LINK_META = {
-  youtube: { icon: '▶️', label: 'YouTube' },
-  twitch: { icon: '🟣', label: 'Twitch' },
-  discord: { icon: '💬', label: 'Discord' },
-  steam: { icon: '🎮', label: 'Steam' },
+  youtube: { label: 'YouTube' },
+  twitch: { label: 'Twitch' },
+  discord: { label: 'Discord' },
+  steam: { label: 'Steam' },
 };
 
 function Stat({ n, label }) {
@@ -55,7 +56,7 @@ export default function ProfileView({ username, onEdit }) {
   const onDelete = useCallback((id) => posts.setItems((prev) => prev.filter((p) => p._id !== id)), [posts]);
 
   return (
-    <Loadable loading={loading} error={error} onRetry={reload} emptyEmoji="🔍" emptyTitle="Gamer not found">
+    <Loadable loading={loading} error={error} onRetry={reload} emptyIcon="search" emptyTitle="Gamer not found">
       {user && (
         <>
           <div className="cover" style={{ height: 180, borderRadius: 'var(--r-lg)', background: user.banner ? undefined : gradientFor(user.username), backgroundSize: 'cover' }}>
@@ -87,13 +88,13 @@ export default function ProfileView({ username, onEdit }) {
             {user.bio && <p className="muted mt-12" style={{ lineHeight: 1.6 }}>{user.bio}</p>}
 
             <div className="row gap-16 wrap mt-12 text-sm dim">
-              {user.location && <span>📍 {user.location}</span>}
-              <span>📅 Joined {monthYear(user.createdAt)}</span>
+              {user.location && <span className="row gap-4"><Icon name="pin" size={14} /> {user.location}</span>}
+              <span className="row gap-4"><Icon name="calendar" size={14} /> Joined {monthYear(user.createdAt)}</span>
               {Object.entries(user.links || {}).filter(([, v]) => v).map(([k, v]) => {
                 const href = LINK_META[k] ? safeExternalHref(v) : null;
                 return href ? (
-                  <a key={k} href={href} target="_blank" rel="noopener noreferrer" className="tag">
-                    {LINK_META[k].icon} {LINK_META[k].label}
+                  <a key={k} href={href} target="_blank" rel="noopener noreferrer" className="tag row gap-4">
+                    <Icon name="link" size={13} /> {LINK_META[k].label}
                   </a>
                 ) : null;
               })}
@@ -112,10 +113,10 @@ export default function ProfileView({ username, onEdit }) {
 
             {(user.platforms?.length > 0 || user.currentlyPlaying?.game) && (
               <div className="row gap-8 wrap mt-16">
-                {user.platforms?.map((p) => <span key={p} className="chip">{PLATFORM_EMOJI[p]} {p}</span>)}
+                {user.platforms?.map((p) => <span key={p} className="chip"><PlatformIcon platform={p} size={13} /> {p}</span>)}
                 {user.currentlyPlaying?.game && (
                   <Link to={`/games/${user.currentlyPlaying.game.slug}`} className="chip chip-accent">
-                    🎮 Playing {user.currentlyPlaying.game.shortName || user.currentlyPlaying.game.title}
+                    <Icon name="gamepad" size={13} /> Playing {user.currentlyPlaying.game.shortName || user.currentlyPlaying.game.title}
                   </Link>
                 )}
               </div>
@@ -131,7 +132,7 @@ export default function ProfileView({ username, onEdit }) {
 
           <div style={{ padding: '0 20px 20px' }}>
             {tab === 'posts' && (
-              <Loadable loading={posts.loading} error={posts.error} onRetry={posts.reload} isEmpty={!posts.items.length} emptyEmoji="📝" emptyTitle={isSelf ? "You haven't posted yet" : 'No posts yet'}>
+              <Loadable loading={posts.loading} error={posts.error} onRetry={posts.reload} isEmpty={!posts.items.length} emptyIcon="edit" emptyTitle={isSelf ? "You haven't posted yet" : 'No posts yet'}>
                 <div className="col gap-16">
                   {posts.items.map((p) => <PostCard key={p._id} post={p} onDelete={onDelete} />)}
                 </div>
@@ -144,7 +145,7 @@ export default function ProfileView({ username, onEdit }) {
             )}
 
             {tab === 'games' && (
-              <Loadable loading={false} isEmpty={!user.favoriteGames?.length} emptyEmoji="🎮" emptyTitle="No favorite games yet">
+              <Loadable loading={false} isEmpty={!user.favoriteGames?.length} emptyIcon="gamepad" emptyTitle="No favorite games yet">
                 <div className="grid grid-3">
                   {(user.favoriteGames || []).map((g) => <GameCard key={g._id} game={g} />)}
                 </div>
@@ -152,7 +153,7 @@ export default function ProfileView({ username, onEdit }) {
             )}
 
             {tab === 'achievements' && (
-              <Loadable loading={achievements.loading} error={achievements.error} onRetry={achievements.reload} isEmpty={!achievements.data?.items?.length} emptyEmoji="🏆" emptyTitle="No achievements unlocked yet">
+              <Loadable loading={achievements.loading} error={achievements.error} onRetry={achievements.reload} isEmpty={!achievements.data?.items?.length} emptyIcon="trophy" emptyTitle="No achievements unlocked yet">
                 <div className="grid grid-2">
                   {(achievements.data?.items || []).map((a) => <AchievementCard key={a._id || a.key} achievement={a} />)}
                 </div>
@@ -160,7 +161,7 @@ export default function ProfileView({ username, onEdit }) {
             )}
 
             {tab === 'communities' && (
-              <Loadable loading={communities.loading} error={communities.error} onRetry={communities.reload} isEmpty={!communities.data?.items?.length} emptyEmoji="👥" emptyTitle="Not in any communities yet">
+              <Loadable loading={communities.loading} error={communities.error} onRetry={communities.reload} isEmpty={!communities.data?.items?.length} emptyIcon="community" emptyTitle="Not in any communities yet">
                 <div className="grid grid-2">
                   {(communities.data?.items || []).map((c) => <CommunityCard key={c._id} community={c} />)}
                 </div>

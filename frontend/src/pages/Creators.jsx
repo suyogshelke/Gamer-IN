@@ -1,6 +1,7 @@
 import Page from '../components/Page.jsx';
 import UserCard from '../components/UserCard.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { usePaginated } from '../hooks/useAsync.js';
 import { usersApi } from '../services/endpoints.js';
@@ -14,7 +15,7 @@ export default function Creators() {
   const rail = (
     <>
       <div className="widget">
-        <div className="widget-title">⭐ About Creators</div>
+        <div className="widget-title"><Icon name="star" size={16} /> About Creators</div>
         <p className="text-sm muted" style={{ lineHeight: 1.6 }}>
           Creators are the most active and highest-reputation gamers on GameRIN. Follow them for the best clips, guides and highlights.
         </p>
@@ -30,7 +31,7 @@ export default function Creators() {
         error={error}
         onRetry={reload}
         isEmpty={!items.length}
-        emptyEmoji="⭐"
+        emptyIcon="star"
         emptyTitle="No creators yet"
         emptyText="Post great content and climb the ranks to become one."
       >

@@ -6,13 +6,13 @@ import CreatePost from '../components/CreatePost.jsx';
 import Avatar from '../components/Avatar.jsx';
 import GameCover from '../components/GameCover.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon, { PlatformIcon } from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { useAsync, usePaginated } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { gamesApi, usersApi } from '../services/endpoints.js';
 import { compactNumber } from '../utils/format.js';
-import { PLATFORM_EMOJI } from '../utils/constants.js';
 
 export default function GameDetails() {
   const { slug } = useParams();
@@ -66,7 +66,7 @@ export default function GameDetails() {
     <>
       {players.length > 0 && (
         <div className="widget">
-          <div className="widget-title">👾 Players here</div>
+          <div className="widget-title"><Icon name="squad" size={16} /> Players here</div>
           {players.map((u) => (
             <div key={u._id} className="widget-row">
               <Avatar user={u} size={36} />
@@ -101,14 +101,16 @@ export default function GameDetails() {
             </div>
 
             <div className="row gap-8 wrap mb-12">
-              {(game.platforms || []).map((p) => <span key={p} className="chip">{PLATFORM_EMOJI[p]} {p}</span>)}
+              {(game.platforms || []).map((p) => (
+                <span key={p} className="chip"><PlatformIcon platform={p} size={13} /> {p}</span>
+              ))}
               {(game.genres || []).map((g) => <span key={g} className="chip chip-accent">{g}</span>)}
             </div>
 
             <div className="row gap-16 mb-16 text-sm muted">
               <span><b style={{ color: 'var(--text)' }}>{compactNumber(game.counts?.posts || 0)}</b> posts</span>
               <span><b style={{ color: 'var(--text)' }}>{compactNumber(game.counts?.players || 0)}</b> players</span>
-              {community && <Link to={`/communities/${community.slug}`} className="tag">{community.emoji || '👥'} {community.name}</Link>}
+              {community && <Link to={`/communities/${community.slug}`} className="tag row gap-4"><Icon name="community" size={13} /> {community.name}</Link>}
             </div>
 
             {game.description && <p className="muted mb-16" style={{ lineHeight: 1.6 }}>{game.description}</p>}
@@ -116,10 +118,10 @@ export default function GameDetails() {
             {isAuthed && (
               <div className="row gap-8 mb-24">
                 <button className={`btn btn-sm ${fav ? 'btn-outline' : 'btn-accent'}`} onClick={toggleFav}>
-                  {fav ? '★ Favorited' : '☆ Add to favorites'}
+                  <Icon name="star" size={14} /> {fav ? 'Favorited' : 'Add to favorites'}
                 </button>
                 <button className="btn btn-sm btn-outline" onClick={setPlaying} disabled={game.isPlaying}>
-                  {game.isPlaying ? '🎮 Currently playing' : '🎮 Set as currently playing'}
+                  <Icon name="gamepad" size={14} /> {game.isPlaying ? 'Currently playing' : 'Set as currently playing'}
                 </button>
               </div>
             )}
@@ -136,7 +138,7 @@ export default function GameDetails() {
               error={posts.error}
               onRetry={posts.reload}
               isEmpty={!posts.items.length}
-              emptyEmoji="🎮"
+              emptyIcon="gamepad"
               emptyTitle="No posts about this game yet"
               emptyText="Be the first to share a clip or screenshot."
             >

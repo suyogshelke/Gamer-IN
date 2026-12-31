@@ -2,12 +2,13 @@ import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
+import Icon, { PlatformIcon } from '../components/Icon.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useTheme } from '../context/ThemeContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { usersApi, authApi } from '../services/endpoints.js';
 import { setToken } from '../services/api.js';
-import { PLATFORMS, GENRES, ACCENTS, PLATFORM_EMOJI, gradientFor } from '../utils/constants.js';
+import { PLATFORMS, GENRES, ACCENTS, gradientFor } from '../utils/constants.js';
 import { mediaUrl } from '../utils/format.js';
 
 function Section({ title, desc, children }) {
@@ -123,8 +124,8 @@ export default function Settings() {
         <Section title="Appearance" desc="Switch between Dark and Light theme across the app.">
           <div className="theme-grid" role="radiogroup" aria-label="Color theme">
             {[
-              { key: 'dark', label: 'Dark', icon: '🌙', desc: 'Deep slate surfaces for low-light gaming' },
-              { key: 'light', label: 'Light', icon: '☀️', desc: 'Bright, clean surfaces for daytime reading' },
+              { key: 'dark', label: 'Dark', icon: 'moon', desc: 'Deep slate surfaces for low-light gaming' },
+              { key: 'light', label: 'Light', icon: 'sun', desc: 'Bright, clean surfaces for daytime reading' },
             ].map((opt) => {
               const active = theme === opt.key;
               return (
@@ -144,7 +145,9 @@ export default function Settings() {
                     </div>
                   </div>
                   <div className="spread" style={{ width: '100%' }}>
-                    <span style={{ fontWeight: 700, fontSize: 14.5 }}>{opt.icon} {opt.label}</span>
+                    <span className="row gap-6" style={{ fontWeight: 700, fontSize: 14.5 }}>
+                      <Icon name={opt.icon} size={15} /> {opt.label}
+                    </span>
                     {active && <span className="chip chip-accent" style={{ padding: '2px 9px', fontSize: 11.5 }}>Active</span>}
                   </div>
                   <span className="text-xs dim">{opt.desc}</span>
@@ -199,7 +202,7 @@ export default function Settings() {
           <div className="row gap-8 wrap">
             {PLATFORMS.map((p) => (
               <button key={p} className={`chip ${form.platforms.includes(p) ? 'chip-accent' : ''}`} onClick={() => toggle('platforms', p)}>
-                {PLATFORM_EMOJI[p]} {p}
+                <PlatformIcon platform={p} size={13} /> {p}
               </button>
             ))}
           </div>

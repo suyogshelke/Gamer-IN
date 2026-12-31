@@ -6,6 +6,7 @@ import UserCard from '../components/UserCard.jsx';
 import GameCard from '../components/GameCard.jsx';
 import CommunityCard from '../components/CommunityCard.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { useAsync, usePaginated } from '../hooks/useAsync.js';
 import { searchApi } from '../services/endpoints.js';
@@ -17,7 +18,7 @@ function TagView({ tag }) {
   );
   return (
     <Page title={`#${tag}`} rail={<RailFooter />}>
-      <Loadable loading={loading} error={error} onRetry={reload} isEmpty={!items.length} emptyEmoji="#️⃣" emptyTitle={`No posts tagged #${tag}`}>
+      <Loadable loading={loading} error={error} onRetry={reload} isEmpty={!items.length} emptyIcon="hash" emptyTitle={`No posts tagged #${tag}`}>
         <div className="col gap-16">
           {items.map((p) => <PostCard key={p._id} post={p} />)}
         </div>
@@ -59,7 +60,7 @@ function QueryView({ q }) {
         ))}
       </div>
 
-      <Loadable loading={loading} error={error} onRetry={reload} isEmpty={nothing} emptyEmoji="🔍" emptyTitle={`No results for “${q}”`} emptyText="Try different keywords.">
+      <Loadable loading={loading} error={error} onRetry={reload} isEmpty={nothing} emptyIcon="search" emptyTitle={`No results for “${q}”`} emptyText="Try different keywords.">
         {show('gamers') && gamers.length > 0 && (
           <>
             {tab === 'all' && <h3 className="section-head">Gamers</h3>}
@@ -99,7 +100,7 @@ export default function Search() {
     return (
       <Page title="Search" rail={<RailFooter />}>
         <div className="empty">
-          <div className="empty-emoji">🔍</div>
+          <div className="empty-icon-wrap"><Icon name="search" size={26} /></div>
           <h3>Search GameRIN</h3>
           <p>Find gamers, games, communities and posts. Use the bar above to get started.</p>
         </div>

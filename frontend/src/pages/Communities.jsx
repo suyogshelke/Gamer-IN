@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Page from '../components/Page.jsx';
 import CommunityCard from '../components/CommunityCard.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { usePaginated, useAsync } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
@@ -30,10 +31,10 @@ export default function Communities() {
     <>
       {isAuthed && (
         <div className="widget">
-          <div className="widget-title">👥 Your communities</div>
+          <div className="widget-title"><Icon name="community" size={16} /> Your communities</div>
           {mine.data?.items?.length ? mine.data.items.map((c) => (
             <a key={c._id} href={`/communities/${c.slug}`} className="widget-row">
-              <span style={{ fontSize: 20 }}>{c.emoji || '👥'}</span>
+              <span className="dim"><Icon name="community" size={17} /></span>
               <div className="grow nowrap" style={{ fontWeight: 600, fontSize: 14 }}>{c.name}</div>
             </a>
           )) : <span className="text-sm dim">You haven't joined any yet.</span>}
@@ -64,7 +65,7 @@ export default function Communities() {
         error={error}
         onRetry={reload}
         isEmpty={!items.length}
-        emptyEmoji="👥"
+        emptyIcon="community"
         emptyTitle="No communities found"
       >
         <div className="grid grid-2">

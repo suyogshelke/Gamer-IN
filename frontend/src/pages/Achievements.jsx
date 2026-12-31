@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import AchievementCard from '../components/AchievementCard.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { achievementsApi } from '../services/endpoints.js';
@@ -24,7 +25,7 @@ export default function Achievements() {
 
   const rail = (
     <div className="widget">
-      <div className="widget-title">🏆 Your progress</div>
+      <div className="widget-title"><Icon name="trophy" size={16} /> Your progress</div>
       <div className="stat-big">{summary.unlocked}<span className="dim" style={{ fontSize: 18 }}> / {summary.total}</span></div>
       <div className="text-sm dim mb-12">achievements unlocked</div>
       <div className="level-bar">
@@ -56,7 +57,7 @@ export default function Achievements() {
         error={error}
         onRetry={reload}
         isEmpty={!filtered.length}
-        emptyEmoji="🏆"
+        emptyIcon="trophy"
         emptyTitle="No achievements in this category"
       >
         <div className="grid grid-2">

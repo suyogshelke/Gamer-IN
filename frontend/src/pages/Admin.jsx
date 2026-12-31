@@ -4,6 +4,7 @@ import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Spinner from '../components/Spinner.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { useAsync } from '../hooks/useAsync.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -60,7 +61,7 @@ function ReportsQueue() {
       </div>
 
       <Loadable loading={loading} error={error} onRetry={reload} isEmpty={!items.length}
-        emptyEmoji="🛡️" emptyTitle="Queue is clear" emptyText="No reports with this status.">
+        emptyIcon="shield" emptyTitle="Queue is clear" emptyText="No reports with this status.">
         <div className="col gap-12">
           {items.map((r) => {
             const post = r.post || {};
@@ -88,7 +89,7 @@ function ReportsQueue() {
                 {r.details && <p className="text-sm muted mt-8" style={{ marginBottom: 0 }}>“{r.details}”</p>}
 
                 <div className="card card-pad mt-12" style={{ background: 'var(--surface-2)' }}>
-                  {post.isHidden && <div className="text-xs" style={{ color: 'var(--warning)', marginBottom: 6 }}>⚠ This post is currently hidden</div>}
+                  {post.isHidden && <div className="text-xs row gap-4" style={{ color: 'var(--warn)', marginBottom: 6 }}><Icon name="alert" size={13} /> This post is currently hidden</div>}
                   <div className="row gap-8" style={{ alignItems: 'center', marginBottom: 8 }}>
                     <Avatar user={author} size={26} link={false} />
                     <span className="text-sm" style={{ fontWeight: 600 }}>{author.displayName || author.username || 'unknown'}</span>
@@ -163,7 +164,7 @@ function UsersAdmin() {
         onChange={(e) => setQ(e.target.value)}
       />
       <Loadable loading={loading} error={error} onRetry={reload} isEmpty={!items.length}
-        emptyEmoji="👤" emptyTitle="No users found" emptyText="Try a different search.">
+        emptyIcon="user" emptyTitle="No users found" emptyText="Try a different search.">
         <div className="card" style={{ overflow: 'hidden' }}>
           {items.map((u) => (
             <div key={u._id} className="widget-row" style={{ padding: '10px 14px' }}>
@@ -204,7 +205,7 @@ export default function Admin() {
     return (
       <Page title="Admin" noRail>
         <div className="card card-pad center" style={{ padding: 48 }}>
-          <div style={{ fontSize: 40, marginBottom: 8 }}>🛡️</div>
+          <div className="empty-icon-wrap"><Icon name="shield" size={26} /></div>
           <h2 style={{ marginBottom: 6 }}>Admins only</h2>
           <p className="muted">You do not have permission to view the moderation panel.</p>
         </div>
@@ -215,8 +216,8 @@ export default function Admin() {
   return (
     <Page title="Moderation" noRail>
       <div className="row gap-8 mb-16">
-        <button className={`chip ${tab === 'reports' ? 'chip-accent' : ''}`} onClick={() => setTab('reports')}>🚩 Reports</button>
-        <button className={`chip ${tab === 'users' ? 'chip-accent' : ''}`} onClick={() => setTab('users')}>👥 Users</button>
+        <button className={`chip ${tab === 'reports' ? 'chip-accent' : ''}`} onClick={() => setTab('reports')}><Icon name="flag" size={13} /> Reports</button>
+        <button className={`chip ${tab === 'users' ? 'chip-accent' : ''}`} onClick={() => setTab('users')}><Icon name="squad" size={13} /> Users</button>
       </div>
       {tab === 'reports' ? <ReportsQueue /> : <UsersAdmin />}
     </Page>

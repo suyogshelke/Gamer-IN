@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { usePaginated } from '../hooks/useAsync.js';
 import { useToast } from '../context/ToastContext.jsx';
@@ -64,7 +65,7 @@ export default function Notifications() {
         error={error}
         onRetry={reload}
         isEmpty={!items.length}
-        emptyEmoji="🔔"
+        emptyIcon="bell"
         emptyTitle="No notifications yet"
         emptyText="Likes, comments, follows and achievements will show up here."
       >
@@ -76,7 +77,7 @@ export default function Notifications() {
               onClick={() => open(n)}
             >
               {n.type === 'achievement' ? (
-                <div className="notif-icon">{n.achievement?.emoji || '🏆'}</div>
+                <div className="notif-icon"><Icon name="trophy" size={18} /></div>
               ) : (
                 <Avatar user={n.actor} size={42} link={false} />
               )}

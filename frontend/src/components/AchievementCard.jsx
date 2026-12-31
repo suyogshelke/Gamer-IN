@@ -1,4 +1,5 @@
 import { compactNumber } from '../utils/format.js';
+import Icon from './Icon.jsx';
 
 /**
  * Achievement badge card. Locked badges are desaturated and show a progress
@@ -17,13 +18,14 @@ export default function AchievementCard({ achievement: a }) {
       <div className="row gap-12">
         <div
           style={{
-            fontSize: 34, width: 56, height: 56, borderRadius: 14,
+            width: 52, height: 52, borderRadius: 14,
             display: 'grid', placeItems: 'center', flexShrink: 0,
             background: unlocked ? 'var(--grad-soft)' : 'var(--surface-2)',
-            filter: unlocked ? 'none' : 'grayscale(1)',
+            border: '1px solid var(--glass-border)',
+            color: unlocked ? 'var(--legendary)' : 'var(--text-3)',
           }}
         >
-          {a.emoji || '🏆'}
+          <Icon name="trophy" size={24} />
         </div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="row gap-8" style={{ justifyContent: 'space-between' }}>
@@ -48,8 +50,9 @@ export default function AchievementCard({ achievement: a }) {
       )}
 
       {unlocked && (
-        <div className="row gap-8 mt-12 text-xs" style={{ color: 'var(--success)' }}>
-          <span>✓ Unlocked</span>
+        <div className="row gap-6 mt-12 text-xs" style={{ color: 'var(--success)' }}>
+          <Icon name="check" size={14} />
+          <span>Unlocked</span>
           {a.reward > 0 && <span className="dim dot-sep">+{a.reward} rep</span>}
         </div>
       )}

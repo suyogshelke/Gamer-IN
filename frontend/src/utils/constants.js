@@ -4,14 +4,6 @@
  */
 export const PLATFORMS = ['PC', 'PlayStation', 'Xbox', 'Nintendo', 'Mobile'];
 
-export const PLATFORM_EMOJI = {
-  PC: '🖥️',
-  PlayStation: '🎮',
-  Xbox: '🟢',
-  Nintendo: '🎯',
-  Mobile: '📱',
-};
-
 export const GENRES = [
   'FPS',
   'Racing',
@@ -49,13 +41,13 @@ export const ACHIEVEMENT_CATEGORIES = [
 ];
 
 export const NAV_ITEMS = [
-  { to: '/', icon: '🏠', label: 'Home', end: true },
-  { to: '/explore', icon: '🔥', label: 'Explore' },
-  { to: '/games', icon: '🎮', label: 'Games' },
-  { to: '/squads', icon: '🤝', label: 'Squad Up (LFG)' },
-  { to: '/communities', icon: '👥', label: 'Community' },
-  { to: '/creators', icon: '⭐', label: 'Creators' },
-  { to: '/achievements', icon: '🏆', label: 'Achievements' },
+  { to: '/', icon: 'home', label: 'Home', end: true },
+  { to: '/explore', icon: 'flame', label: 'Explore' },
+  { to: '/games', icon: 'gamepad', label: 'Games' },
+  { to: '/squads', icon: 'squad', label: 'Squad Up (LFG)' },
+  { to: '/communities', icon: 'community', label: 'Community' },
+  { to: '/creators', icon: 'star', label: 'Creators' },
+  { to: '/achievements', icon: 'trophy', label: 'Achievements' },
 ];
 
 // Deterministic gradient for a game/community cover based on its name, so the

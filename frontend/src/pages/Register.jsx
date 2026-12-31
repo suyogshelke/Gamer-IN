@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { authApi } from '../services/endpoints.js';
 import { useDebounce } from '../hooks/useAsync.js';
+import Icon from '../components/Icon.jsx';
 
 export default function Register() {
   const { register } = useAuth();
@@ -63,9 +64,9 @@ export default function Register() {
         <h1>Build your <span className="gradient-text">gamer identity.</span></h1>
         <p>One profile for every platform you play on. Your achievements, your clips, your reputation — all in one place.</p>
         <div className="mt-24">
-          <div className="auth-feature"><span className="ico">⬢</span> Earn reputation and climb the levels</div>
-          <div className="auth-feature"><span className="ico">🎮</span> Show off your favorite games and current play</div>
-          <div className="auth-feature"><span className="ico">🔥</span> Get discovered on Explore and Creators</div>
+          <div className="auth-feature"><span className="ico"><Icon name="sparkles" size={18} /></span> Earn reputation and climb the levels</div>
+          <div className="auth-feature"><span className="ico"><Icon name="gamepad" size={18} /></span> Show off your favorite games and current play</div>
+          <div className="auth-feature"><span className="ico"><Icon name="flame" size={18} /></span> Get discovered on Explore and Creators</div>
         </div>
       </div>
 
@@ -85,7 +86,7 @@ export default function Register() {
               <label className="label">Username</label>
               <input className="input" value={form.username} onChange={update('username')} placeholder="suyogplays" />
               {usernameState === 'checking' && <div className="field-hint">Checking availability…</div>}
-              {usernameState === 'ok' && <div className="field-hint" style={{ color: 'var(--success)' }}>✓ Available</div>}
+              {usernameState === 'ok' && <div className="field-hint row gap-4" style={{ color: 'var(--success)' }}><Icon name="check" size={13} /> Available</div>}
               {usernameState === 'taken' && <div className="field-error">Already taken</div>}
             </div>
             <div className="field">
@@ -106,12 +107,13 @@ export default function Register() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   style={{
                     position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
-                    background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)'
+                    background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', display: 'grid', placeItems: 'center'
                   }}
                 >
-                  {showPassword ? '👁️' : '👁️‍🗨️'}
+                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={17} />
                 </button>
               </div>
             </div>

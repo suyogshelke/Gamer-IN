@@ -3,24 +3,25 @@ import { Link } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Loadable from '../components/Loadable.jsx';
+import Icon, { PlatformIcon } from '../components/Icon.jsx';
 import { RailFooter } from '../components/RailWidgets.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { squadsApi, gamesApi } from '../services/endpoints.js';
-import { PLATFORMS, PLATFORM_EMOJI } from '../utils/constants.js';
+import { PLATFORMS } from '../utils/constants.js';
 import { timeAgo } from '../utils/format.js';
 
 const RELATION_LABEL = {
-  friend: '🤝 Friend',
-  following: '⭐ Following',
-  follower: '👋 Follows you',
-  self: '👑 Hosting',
+  friend: { icon: 'squad', text: 'Friend' },
+  following: { icon: 'star', text: 'Following' },
+  follower: { icon: 'user', text: 'Follows you' },
+  self: { icon: 'crown', text: 'Hosting' },
 };
 
 const VISIBILITY_LABEL = {
-  public: { icon: '🌐', text: 'Public' },
-  friends: { icon: '🔒', text: 'Friends only' },
-  followers: { icon: '👥', text: 'Followers' },
+  public: { icon: 'globe', text: 'Public' },
+  friends: { icon: 'lock', text: 'Friends only' },
+  followers: { icon: 'community', text: 'Followers' },
 };
 
 function ConnectionPicker({ connections, selectedIds, onToggle, excludeIds = new Set(), emptyText }) {
@@ -101,7 +102,7 @@ function ConnectionPicker({ connections, selectedIds, onToggle, excludeIds = new
                 <span className="text-xs dim">
                   {person.relation === 'friend' ? 'Friend' : person.relation === 'following' ? 'Following' : 'Follower'}
                 </span>
-                {picked && <span>✓</span>}
+                {picked && <Icon name="check" size={12} />}
               </button>
             );
           })}
@@ -119,7 +120,7 @@ function ConnectionsRail({ connections, openOwnSquad, onQuickInvite, onSquadUpWi
     return (
       <>
         <div className="widget">
-          <div className="widget-title">🤝 Squad Up with friends</div>
+          <div className="widget-title"><Icon name="squad" size={16} /> Squad Up with friends</div>
           <p className="text-sm dim" style={{ marginBottom: 12 }}>
             Sign in to see your mutual friends and followers, invite them directly to lobbies, and join private friend squads.
           </p>
@@ -140,7 +141,7 @@ function ConnectionsRail({ connections, openOwnSquad, onQuickInvite, onSquadUpWi
   return (
     <>
       <div className="widget">
-        <div className="widget-title">🤝 Friends & Followers</div>
+        <div className="widget-title"><Icon name="squad" size={16} /> Friends & Followers</div>
         <div className="row gap-6 wrap mb-12">
           {[
             { key: 'friends', label: `Friends (${connections.friends.length})` },
@@ -184,7 +185,7 @@ function ConnectionsRail({ connections, openOwnSquad, onQuickInvite, onSquadUpWi
                   </Link>
                   <div className="text-xs dim nowrap">
                     {person.currentlyPlaying?.game
-                      ? `🎮 ${person.currentlyPlaying.game.shortName || person.currentlyPlaying.game.title}`
+                      ? `Playing ${person.currentlyPlaying.game.shortName || person.currentlyPlaying.game.title}`
                       : `@${person.username}`}
                   </div>
                 </div>
@@ -508,7 +509,7 @@ export default function LfgBoard() {
                 <label className="label">Platform</label>
                 <select className="select" value={platform} onChange={(e) => setPlatform(e.target.value)}>
                   {PLATFORMS.map((p) => (
-                    <option key={p} value={p}>{PLATFORM_EMOJI[p]} {p}</option>
+                    <option key={p} value={p}>{p}</option>
                   ))}
                 </select>
               </div>
@@ -516,9 +517,9 @@ export default function LfgBoard() {
               <div className="field" style={{ marginBottom: 0 }}>
                 <label className="label">Who can join</label>
                 <select className="select" value={visibility} onChange={(e) => setVisibility(e.target.value)}>
-                  <option value="public">🌐 Public — Anyone</option>
-                  <option value="friends">🔒 Friends — Mutual follows & invited</option>
-                  <option value="followers">👥 Followers — Followers, following & invited</option>
+                  <option value="public">Public — Anyone</option>
+                  <option value="friends">Friends — Mutual follows & invited</option>
+                  <option value="followers">Followers — Followers, following & invited</option>
                 </select>
               </div>
 
@@ -577,7 +578,7 @@ export default function LfgBoard() {
                   checked={micRequired}
                   onChange={(e) => setMicRequired(e.target.checked)}
                 />
-                <span>🎙️ Microphone required</span>
+                <span className="row gap-6"><Icon name="mic" size={14} /> Microphone required</span>
               </label>
 
               <div className="row gap-8">
@@ -641,7 +642,7 @@ export default function LfgBoard() {
             className={`chip ${filterPlatform === p ? 'chip-accent' : ''}`}
             onClick={() => setFilterPlatform(filterPlatform === p ? '' : p)}
           >
-            {PLATFORM_EMOJI[p]} {p}
+            <PlatformIcon platform={p} size={13} /> {p}
           </button>
         ))}
       </div>
@@ -651,7 +652,7 @@ export default function LfgBoard() {
         error={error}
         onRetry={fetchSquads}
         isEmpty={!squads.length}
-        emptyEmoji="🤝"
+        emptyIcon="squad"
         emptyTitle={scope === 'invited' ? 'No pending squad invites' : 'No matching squads right now'}
         emptyText={
           scope === 'friends'
@@ -669,7 +670,7 @@ export default function LfgBoard() {
             const inSquad = Boolean(squad.inSquad || (user && players.some((p) => String(p._id || p) === String(user._id))));
             const isFull = squad.status === 'full' || players.length >= squad.maxPlayers;
             const vis = VISIBILITY_LABEL[squad.visibility] || VISIBILITY_LABEL.public;
-            const relText = squad.relation ? RELATION_LABEL[squad.relation] : null;
+            const relMeta = squad.relation ? RELATION_LABEL[squad.relation] : null;
             const isInviting = invitingSquadId === squad._id;
 
             const excludeFromInvite = new Set([
@@ -686,20 +687,20 @@ export default function LfgBoard() {
                       className="post-context"
                       style={{ marginBottom: 0 }}
                     >
-                      🎮 {squad.game?.shortName || squad.game?.title || 'Unknown Game'}
+                      <Icon name="gamepad" size={14} /> {squad.game?.shortName || squad.game?.title || 'Unknown Game'}
                     </Link>
-                    <span className="chip">{PLATFORM_EMOJI[squad.platform] || '🎮'} {squad.platform}</span>
-                    <span className="chip">{vis.icon} {vis.text}</span>
-                    {squad.micRequired && <span className="chip">🎙️ Mic Req</span>}
+                    <span className="chip"><PlatformIcon platform={squad.platform} size={13} /> {squad.platform}</span>
+                    <span className="chip"><Icon name={vis.icon} size={13} /> {vis.text}</span>
+                    {squad.micRequired && <span className="chip"><Icon name="mic" size={13} /> Mic Req</span>}
                   </div>
 
                   <div className="row gap-6 wrap">
                     {squad.isInvited && !inSquad && (
-                      <span className="chip chip-accent">📩 Invited</span>
+                      <span className="chip chip-accent"><Icon name="mail" size={13} /> Invited</span>
                     )}
-                    {relText && (
+                    {relMeta && (
                       <span className={`chip ${squad.relation === 'friend' || squad.relation === 'self' ? 'chip-accent' : ''}`}>
-                        {relText}
+                        <Icon name={relMeta.icon} size={13} /> {relMeta.text}
                       </span>
                     )}
                     {isFull && <span className="chip" style={{ color: 'var(--warn)' }}>Full</span>}

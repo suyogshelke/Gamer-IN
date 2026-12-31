@@ -26,7 +26,7 @@ export default function PostDetails() {
 
   return (
     <Page title="Post" rail={rail} titleExtra={<button className="btn btn-ghost btn-sm" onClick={() => navigate(-1)} style={{ marginLeft: 12 }}>← Back</button>}>
-      <Loadable loading={loading} error={error} onRetry={reload} emptyEmoji="🔍" emptyTitle="Post not found" emptyText={<Link to="/" className="tag">Back to home</Link>}>
+      <Loadable loading={loading} error={error} onRetry={reload} emptyIcon="search" emptyTitle="Post not found" emptyText={<Link to="/" className="tag">Back to home</Link>}>
         {post && (
           <>
             <PostCard post={post} detail onDelete={() => navigate('/')} />

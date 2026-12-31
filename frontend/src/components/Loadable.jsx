@@ -9,7 +9,7 @@ export default function Loadable({
   loading,
   error,
   isEmpty,
-  emptyEmoji = '🎮',
+  emptyIcon = 'gamepad',
   emptyTitle = 'Nothing here yet',
   emptyText,
   onRetry,
@@ -25,7 +25,7 @@ export default function Loadable({
   if (error) {
     return (
       <EmptyState
-        emoji="⚠️"
+        icon="alert"
         title="Couldn't load this"
         action={
           onRetry && (
@@ -41,7 +41,7 @@ export default function Loadable({
   }
   if (isEmpty) {
     return (
-      <EmptyState emoji={emptyEmoji} title={emptyTitle}>
+      <EmptyState icon={emptyIcon} title={emptyTitle}>
         {emptyText}
       </EmptyState>
     );

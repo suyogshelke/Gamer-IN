@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import GameCover from './GameCover.jsx';
+import { PlatformIcon } from './Icon.jsx';
 import { compactNumber } from '../utils/format.js';
-import { PLATFORM_EMOJI } from '../utils/constants.js';
 
 /** Game tile for the Games grid and trending lists. */
 export default function GameCard({ game, rank }) {
@@ -27,8 +27,12 @@ export default function GameCard({ game, rank }) {
         </div>
       </div>
       <div className="row gap-6 mt-8" style={{ flexWrap: 'wrap' }}>
-        <span className="text-xs dim">
-          {(game.platforms || []).slice(0, 4).map((p) => PLATFORM_EMOJI[p] || '').join(' ')}
+        <span className="row gap-4 text-xs dim">
+          {(game.platforms || []).slice(0, 4).map((p) => (
+            <span key={p} title={p} style={{ display: 'inline-flex', alignItems: 'center' }}>
+              <PlatformIcon platform={p} size={13} />
+            </span>
+          ))}
         </span>
         <span className="text-xs dim dot-sep">{compactNumber(game.counts?.posts || game.recentPosts || 0)} posts</span>
       </div>

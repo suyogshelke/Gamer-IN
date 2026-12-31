@@ -1,5 +1,6 @@
 import { Component } from 'react';
 import { Link } from 'react-router-dom';
+import Icon from './Icon.jsx';
 
 /**
  * Prevents a single screen error from unmounting the entire React tree and
@@ -30,7 +31,7 @@ export default class ErrorBoundary extends Component {
 
     return (
       <div className="empty" style={{ paddingTop: 80 }}>
-        <div className="empty-emoji">⚠️</div>
+        <div className="empty-icon-wrap"><Icon name="alert" size={26} /></div>
         <h3 style={{ fontSize: 22 }}>Something went wrong on this page</h3>
         <p className="text-sm dim mt-8">{this.state.message}</p>
         <div className="mt-16 row gap-8" style={{ justifyContent: 'center' }}>

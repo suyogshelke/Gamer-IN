@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Avatar from './Avatar.jsx';
+import Icon from './Icon.jsx';
 import { postsApi, commentsApi } from '../services/endpoints.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
@@ -65,7 +66,7 @@ function CommentItem({ comment, onDelete }) {
         <div className="comment-body"><CommentText content={comment.content} /></div>
         <div className="comment-actions">
           <button className={liked ? 'liked' : ''} onClick={toggleLike}>
-            {liked ? '❤️' : '🤍'} {likes > 0 && compactNumber(likes)}
+            <Icon name={liked ? 'heartFilled' : 'heart'} size={14} /> {likes > 0 && compactNumber(likes)}
           </button>
           {isOwn && <button onClick={remove}>Delete</button>}
         </div>

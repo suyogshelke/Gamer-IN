@@ -47,7 +47,7 @@ export default function Home() {
         error={error}
         isEmpty={!items.length}
         onRetry={reload}
-        emptyEmoji="👾"
+        emptyIcon="gamepad"
         emptyTitle="Your feed is quiet"
         emptyText={isAuthed ? 'Follow some gamers or jump into Explore to fill it up.' : 'Sign in and follow gamers to build your feed.'}
       >

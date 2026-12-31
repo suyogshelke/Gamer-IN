@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Avatar from './Avatar.jsx';
+import Icon, { PlatformIcon } from './Icon.jsx';
 import { postsApi, reportsApi } from '../services/endpoints.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { timeAgo, compactNumber, linkifyParts, mediaUrl } from '../utils/format.js';
-import { PLATFORM_EMOJI } from '../utils/constants.js';
 
 /** Render post text with #tags and @mentions turned into links. */
 function PostText({ content }) {
@@ -197,7 +197,11 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
             <span>@{author.username}</span>
             <span className="dot-sep">{timeAgo(post.createdAt)}</span>
             {post.isEdited && <span className="dot-sep">edited</span>}
-            {post.kind === 'clip' && <span className="chip-accent chip" style={{ padding: '1px 8px' }}>🎬 Clip</span>}
+            {post.kind === 'clip' && (
+              <span className="chip-accent chip" style={{ padding: '1px 8px' }}>
+                <Icon name="film" size={12} /> Clip
+              </span>
+            )}
           </div>
         </div>
 
@@ -206,34 +210,37 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
             <button
               className="btn-icon btn-ghost"
               title="More"
+              aria-label="Post options"
               onClick={(e) => { e.stopPropagation(); setMenuOpen((v) => !v); setReporting(false); }}
-            >⋯</button>
+            >
+              <Icon name="dots" size={16} />
+            </button>
             {menuOpen && (
               <div
                 className="card"
-                style={{ position: 'absolute', right: 0, top: 42, zIndex: 20, minWidth: 170, padding: 6 }}
+                style={{ position: 'absolute', right: 0, top: 42, zIndex: 20, minWidth: 175, padding: 6 }}
                 onClick={(e) => e.stopPropagation()}
               >
                 {isOwn && !editing && (
                   <>
                     <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
                       onClick={() => { setEditing(true); setEditText(post.content || ''); setMenuOpen(false); }}>
-                      ✏️ Edit post
+                      <Icon name="edit" size={14} /> Edit post
                     </button>
                     <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start', color: 'var(--danger)' }} onClick={remove} disabled={busy}>
-                      🗑 Delete
+                      <Icon name="trash" size={14} /> Delete
                     </button>
                   </>
                 )}
                 {isAdmin && !isOwn && (
                   <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start', color: 'var(--danger)' }} onClick={remove} disabled={busy}>
-                    🛡 Remove post
+                    <Icon name="shield" size={14} /> Remove post
                   </button>
                 )}
                 {!isOwn && !reporting && (
                   <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}
                     onClick={() => setReporting(true)}>
-                    🚩 Report
+                    <Icon name="flag" size={14} /> Report
                   </button>
                 )}
                 {reporting && (
@@ -293,15 +300,19 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
         <div className="row gap-8 wrap mb-12">
           {post.game && (
             <Link to={`/games/${post.game.slug}`} className="post-context" onClick={(e) => e.stopPropagation()}>
-              🎮 {post.game.shortName || post.game.title}
+              <Icon name="gamepad" size={14} /> {post.game.shortName || post.game.title}
             </Link>
           )}
           {post.community && (
             <Link to={`/communities/${post.community.slug}`} className="post-context" onClick={(e) => e.stopPropagation()}>
-              {post.community.emoji || '👥'} {post.community.name}
+              <Icon name="community" size={14} /> {post.community.name}
             </Link>
           )}
-          {post.platform && <span className="chip">{PLATFORM_EMOJI[post.platform]} {post.platform}</span>}
+          {post.platform && (
+            <span className="chip">
+              <PlatformIcon platform={post.platform} size={13} /> {post.platform}
+            </span>
+          )}
         </div>
       )}
 
@@ -309,7 +320,9 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
 
       {post.kind === 'achievement' && post.achievement && (
         <div className="achievement-post">
-          <span className="achievement-emoji">{post.achievement.emoji || '🏆'}</span>
+          <div className="achievement-icon-box">
+            <Icon name="trophy" size={24} />
+          </div>
           <div>
             <div className="text-xs dim" style={{ textTransform: 'uppercase', letterSpacing: '.05em' }}>Achievement unlocked</div>
             <b style={{ fontSize: 16 }}>{post.achievement.title}</b>
@@ -320,19 +333,19 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
       <MediaGrid media={post.media} />
 
       <div className="post-actions" onClick={(e) => e.stopPropagation()}>
-        <button className={`action-btn ${liked ? 'liked' : ''}`} onClick={toggleLike}>
-          <span className="ico">{liked ? '❤️' : '🤍'}</span>
+        <button className={`action-btn ${liked ? 'liked' : ''}`} onClick={toggleLike} aria-label="Like">
+          <span className="ico"><Icon name={liked ? 'heartFilled' : 'heart'} size={17} /></span>
           {likes > 0 && compactNumber(likes)}
         </button>
-        <button className="action-btn" onClick={() => navigate(`/post/${post._id}`)}>
-          <span className="ico">💬</span>
+        <button className="action-btn" onClick={() => navigate(`/post/${post._id}`)} aria-label="Comment">
+          <span className="ico"><Icon name="comment" size={17} /></span>
           {post.counts?.comments > 0 && compactNumber(post.counts.comments)}
         </button>
-        <button className="action-btn" onClick={share} title="Share">
-          <span className="ico">🔗</span>
+        <button className="action-btn" onClick={share} title="Share" aria-label="Share">
+          <span className="ico"><Icon name="share" size={17} /></span>
         </button>
-        <button className={`action-btn ${saved ? 'liked' : ''}`} onClick={toggleSave} title={saved ? 'Remove from saved' : 'Save post'}>
-          <span className="ico">{saved ? '🔖' : '📑'}</span>
+        <button className={`action-btn ${saved ? 'liked' : ''}`} onClick={toggleSave} title={saved ? 'Remove from saved' : 'Save post'} aria-label="Save">
+          <span className="ico"><Icon name={saved ? 'bookmarkFilled' : 'bookmark'} size={17} /></span>
         </button>
       </div>
     </article>

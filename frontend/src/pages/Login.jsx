@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import Icon from '../components/Icon.jsx';
 
 export default function Login() {
   const { login } = useAuth();
@@ -42,9 +43,9 @@ export default function Login() {
         <h1>Where gamers <span className="gradient-text">belong.</span></h1>
         <p>Share your best plays, track achievements, and find your squad across PC, PlayStation, Xbox, Nintendo and mobile.</p>
         <div className="mt-24">
-          <div className="auth-feature"><span className="ico">🏆</span> Level up your gamer reputation</div>
-          <div className="auth-feature"><span className="ico">🎬</span> Post clips, screenshots and achievements</div>
-          <div className="auth-feature"><span className="ico">👥</span> Join communities for every game you love</div>
+          <div className="auth-feature"><span className="ico"><Icon name="trophy" size={18} /></span> Level up your gamer reputation</div>
+          <div className="auth-feature"><span className="ico"><Icon name="film" size={18} /></span> Post clips, screenshots and achievements</div>
+          <div className="auth-feature"><span className="ico"><Icon name="community" size={18} /></span> Join communities for every game you love</div>
         </div>
       </div>
 
@@ -83,12 +84,13 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
                   style={{
                     position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)',
-                    background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-muted)'
+                    background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-3)', display: 'grid', placeItems: 'center'
                   }}
                 >
-                  {showPassword ? '👁️' : '👁️‍🗨️'}
+                  <Icon name={showPassword ? 'eyeOff' : 'eye'} size={17} />
                 </button>
               </div>
             </div>
