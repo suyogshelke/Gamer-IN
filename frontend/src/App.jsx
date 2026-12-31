@@ -22,6 +22,9 @@ import Chats from './pages/Chats.jsx';
 import Saved from './pages/Saved.jsx';
 import OwnerPortal from './pages/OwnerPortal.jsx';
 import Settings from './pages/Settings.jsx';
+import CreatorStudio from './pages/CreatorStudio.jsx';
+import PrivacyPolicy from './pages/PrivacyPolicy.jsx';
+import TermsOfService from './pages/TermsOfService.jsx';
 import Search from './pages/Search.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
@@ -124,6 +127,8 @@ export default function App() {
           <Route path="/achievements" element={<Achievements />} />
           <Route path="/search" element={<Search />} />
           <Route path="/tags/:tag" element={<Search />} />
+          <Route path="/privacy" element={<PrivacyPolicy />} />
+          <Route path="/terms" element={<TermsOfService />} />
           <Route path="/post/:id" element={<PostDetails />} />
           <Route path="/u/:username" element={<UserProfile />} />
           <Route path="/u/:username/:section" element={<UserCollection />} />
@@ -135,6 +140,7 @@ export default function App() {
           <Route path="/chats" element={<RequireAuth><Chats /></RequireAuth>} />
           <Route path="/chats/:id" element={<RequireAuth><Chats /></RequireAuth>} />
           <Route path="/notifications" element={<RequireAuth><Notifications /></RequireAuth>} />
+          <Route path="/creator-studio" element={<RequireAuth><CreatorStudio /></RequireAuth>} />
           <Route path="/settings" element={<RequireAuth><Settings /></RequireAuth>} />
 
           <Route path="*" element={<NotFound />} />

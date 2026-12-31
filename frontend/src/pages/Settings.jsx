@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import Avatar from '../components/Avatar.jsx';
 import Icon, { PlatformIcon } from '../components/Icon.jsx';
@@ -390,6 +390,10 @@ export default function Settings() {
               <p className="text-xs dim mt-8" style={{ marginBottom: 0 }}>
                 Permanently removes your profile, posts, comments and likes. This cannot be undone.
               </p>
+              <div className="text-xs dim mt-12">
+                <Link to="/privacy" className="tag">Privacy Policy</Link> ·{' '}
+                <Link to="/terms" className="tag">Terms of Service</Link>
+              </div>
             </div>
           ) : (
             <div className="card card-pad" style={{ borderColor: 'var(--danger)' }}>

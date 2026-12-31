@@ -285,6 +285,11 @@ export default function Onboarding() {
 
               <div className="divider">already a member?</div>
               <Link to="/login" className="btn btn-outline btn-block">Sign in instead</Link>
+              <div className="text-xs dim center mt-12">
+                By creating an account you agree to our{' '}
+                <Link to="/terms" className="tag">Terms</Link> and{' '}
+                <Link to="/privacy" className="tag">Privacy Policy</Link>.
+              </div>
             </div>
           )}
 

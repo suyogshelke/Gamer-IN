@@ -18,6 +18,7 @@ import sanitizeRequest from './middleware/sanitize.js';
 import ApiError from './utils/ApiError.js';
 import { initSocketServer } from './services/socketService.js';
 import { expireStaleSquads } from './controllers/squadController.js';
+import { resolveRouteMeta, injectMetaIntoHtml, buildMetaTagsHtml } from './services/metaService.js';
 
 const app = express();
 
@@ -139,22 +140,37 @@ app.get('/api', (req, res) => {
 
 app.use('/api', routes);
 
-// --- Production SPA ---------------------------------------------------------
-// The API can serve the built frontend from frontend/dist, so the whole app
-// deploys as one service (Render/Railway/Fly/VPS) with no separate static host.
+// --- Production SPA + Dynamic OpenGraph / Twitter Link Previews -----------
 const distDir = path.join(env.rootDir, '..', 'frontend', 'dist');
-const hasDist = fs.existsSync(path.join(distDir, 'index.html'));
+const distIndexPath = path.join(distDir, 'index.html');
+const hasDist = fs.existsSync(distIndexPath);
 if (hasDist) {
   app.use(express.static(distDir, { maxAge: '1h', index: false }));
 
-  // The built client owns "/" and every non-API path (deep links included).
-  app.get('*', (req, res, next) => {
+  // Inject dynamic OpenGraph / Twitter Card tags for shared posts, clips, profiles, communities, and legal pages.
+  app.get('*', async (req, res, next) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) return next();
-    res.sendFile(path.join(distDir, 'index.html'));
+    try {
+      const [template, meta] = await Promise.all([
+        fs.promises.readFile(distIndexPath, 'utf8'),
+        resolveRouteMeta(req),
+      ]);
+      res.type('html').send(injectMetaIntoHtml(template, meta));
+    } catch (err) {
+      next(err);
+    }
   });
-  console.log('[GameRIN] Serving frontend from frontend/dist');
+  console.log('[GameRIN] Serving frontend from frontend/dist with dynamic OG meta tags');
 } else {
-  // API-only mode (client dev server or split deployment): keep the old root.
+  // API-only / dev mode: still serve crawler-friendly OG meta for shared deep links if requested directly on backend.
+  app.get(['/post/:id', '/u/:username', '/u/:username/:section', '/communities/:slug', '/privacy', '/terms'], async (req, res, next) => {
+    try {
+      const meta = await resolveRouteMeta(req);
+      res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8" />${buildMetaTagsHtml(meta)}</head><body>GameRIN</body></html>`);
+    } catch (err) {
+      next(err);
+    }
+  });
   app.get('/', (req, res) => {
     res.json({
       success: true,

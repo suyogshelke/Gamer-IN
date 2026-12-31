@@ -54,6 +54,7 @@ export const usersApi = {
   unfollow: (userId) => api.delete(`/users/${userId}/follow`),
 
   safety: () => api.get('/users/me/safety'),
+  creatorAnalytics: (params) => api.get('/users/me/creator-analytics', { params }),
   gamingAccounts: () => api.get('/users/me/gaming-accounts'),
   steamOpenIdUrl: (origin) => api.get('/users/me/gaming-accounts/steam/openid-url', { params: { origin } }),
   linkGamingAccount: (provider, handle) => api.post(`/users/me/gaming-accounts/${provider}/link`, { handle }),
@@ -113,6 +114,11 @@ export const communitiesApi = {
   posts: (slug, params) => api.get(`/communities/${slug}/posts`, { params }),
   members: (slug, params) => api.get(`/communities/${slug}/members`, { params }),
   create: (payload) => api.post('/communities', payload),
+  updateSettings: (slug, payload) => api.put(`/communities/${slug}/settings`, payload),
+  updateBanner: (slug, formData) => api.put(`/communities/${slug}/banner`, formData),
+  removeBanner: (slug) => api.delete(`/communities/${slug}/banner`),
+  pinPost: (slug, postId) => api.put(`/communities/${slug}/pins/${postId}`),
+  unpinPost: (slug, postId) => api.delete(`/communities/${slug}/pins/${postId}`),
   join: (id) => api.post(`/communities/${id}/join`),
   leave: (id) => api.delete(`/communities/${id}/join`),
 };

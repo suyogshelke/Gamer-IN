@@ -28,6 +28,7 @@ router.put('/me/avatar', protect, uploadAvatar, validateUploadedMedia('avatars')
 router.put('/me/banner', protect, uploadBanner, validateUploadedMedia('banners'), users.updateBanner);
 router.get('/me/bookmarks', protect, users.getMySavedPosts);
 router.get('/me/safety', protect, safety.getMySafety);
+router.get('/me/creator-analytics', protect, users.getCreatorAnalytics);
 router.get('/me/gaming-accounts', protect, gamingAccounts.getMyGamingAccounts);
 router.get('/me/gaming-accounts/steam/openid-url', protect, gamingAccounts.getSteamOpenIdUrl);
 router.put('/me/gaming-accounts/ranks', protect, gamingAccounts.updateGamingRanks);

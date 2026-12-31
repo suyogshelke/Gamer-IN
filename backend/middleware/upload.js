@@ -59,6 +59,8 @@ export const uploadBanner = multer({
   limits: { fileSize: env.maxImageMb * MB, files: 1 },
 }).single('banner');
 
+export const uploadCommunityBanner = uploadBanner;
+
 /**
  * Up to 4 files per post. The size limit has to be the *video* limit because
  * multer can't apply different caps per mimetype - so images are re-checked
@@ -150,6 +152,7 @@ export function fileToUrl(file, subfolder) {
 export default {
   uploadAvatar,
   uploadBanner,
+  uploadCommunityBanner,
   uploadPostMedia,
   validateUploadedMedia,
   enforceImageSize,

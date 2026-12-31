@@ -3,6 +3,7 @@ import { body } from 'express-validator';
 import * as communities from '../controllers/communityController.js';
 import { protect, optionalAuth } from '../middleware/auth.js';
 import validate from '../middleware/validate.js';
+import { uploadCommunityBanner, validateUploadedMedia } from '../middleware/upload.js';
 
 const router = Router();
 
@@ -26,6 +27,11 @@ router
 router.get('/:slug', optionalAuth, communities.getCommunity);
 router.get('/:slug/posts', optionalAuth, communities.getCommunityPosts);
 router.get('/:slug/members', optionalAuth, communities.getCommunityMembers);
+router.put('/:slug/settings', protect, communities.updateCommunitySettings);
+router.put('/:slug/banner', protect, uploadCommunityBanner, validateUploadedMedia('banners'), communities.updateCommunityBanner);
+router.delete('/:slug/banner', protect, communities.removeCommunityBanner);
+router.put('/:slug/pins/:postId', protect, communities.pinCommunityPost);
+router.delete('/:slug/pins/:postId', protect, communities.unpinCommunityPost);
 
 router
   .route('/:id/join')

@@ -262,7 +262,7 @@ const REPORT_REASONS = [
   { key: 'other', label: 'Something else' },
 ];
 
-export default function PostCard({ post: initial, onDelete, detail = false }) {
+export default function PostCard({ post: initial, onDelete, detail = false, canPin = false, onTogglePin }) {
   const { isAuthed, user } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
@@ -425,6 +425,11 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
             <span>@{author.username}</span>
             <span className="dot-sep">{timeAgo(post.createdAt)}</span>
             {post.isEdited && <span className="dot-sep">edited</span>}
+            {post.isPinned && (
+              <span className="chip chip-accent" style={{ padding: '1px 8px' }}>
+                <Icon name="pin" size={11} /> Pinned
+              </span>
+            )}
             {post.kind === 'clip' && (
               <span className="chip-accent chip" style={{ padding: '1px 8px' }}>
                 <Icon name="film" size={12} /> Clip
@@ -433,7 +438,7 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
           </div>
         </div>
 
-        {(isOwn || isAuthed) && (
+        {(isOwn || isAuthed || canPin) && (
           <div style={{ position: 'relative' }}>
             <button
               className="btn-icon btn-ghost"
@@ -449,6 +454,19 @@ export default function PostCard({ post: initial, onDelete, detail = false }) {
                 style={{ position: 'absolute', right: 0, top: 42, zIndex: 20, minWidth: 175, padding: 6 }}
                 onClick={(e) => e.stopPropagation()}
               >
+                {canPin && onTogglePin && !reporting && (
+                  <button
+                    className="btn btn-ghost btn-sm btn-block"
+                    style={{ justifyContent: 'flex-start' }}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onTogglePin(post);
+                    }}
+                    disabled={busy}
+                  >
+                    <Icon name="pin" size={14} /> {post.isPinned ? 'Unpin post' : 'Pin to top'}
+                  </button>
+                )}
                 {isOwn && !editing && (
                   <>
                     <button className="btn btn-ghost btn-sm btn-block" style={{ justifyContent: 'flex-start' }}

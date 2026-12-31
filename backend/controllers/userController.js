@@ -699,6 +699,124 @@ export const getUserActivity = asyncHandler(async (req, res) => {
   res.json({ success: true, data: { items: timeline } });
 });
 
+/**
+ * GET /api/users/me/creator-analytics?days=30
+ * Reach, engagement, daily follower growth, and top-performing clips/posts
+ * for the signed-in user (strictly scoped to req.userId).
+ */
+export const getCreatorAnalytics = asyncHandler(async (req, res) => {
+  const days = Math.min(90, Math.max(7, parseInt(req.query.days, 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const meId = new mongoose.Types.ObjectId(req.userId);
+
+  const [user, totalsAgg, topPosts, followerGrowthPeriod, dailyFollows, dailyPostMetrics] =
+    await Promise.all([
+      User.findById(meId).select('username displayName isCreator counts reputation createdAt').lean(),
+      Post.aggregate([
+        { $match: { author: meId, isHidden: { $ne: true } } },
+        {
+          $group: {
+            _id: null,
+            totalPosts: { $sum: 1 },
+            totalClips: { $sum: { $cond: [{ $eq: ['$kind', 'clip'] }, 1, 0] } },
+            totalViews: { $sum: '$counts.views' },
+            totalLikes: { $sum: '$counts.likes' },
+            totalComments: { $sum: '$counts.comments' },
+          },
+        },
+      ]),
+      Post.find({ author: meId, isHidden: { $ne: true } })
+        .sort({ 'counts.views': -1, 'counts.likes': -1, createdAt: -1 })
+        .limit(12)
+        .populate('game', 'title shortName slug')
+        .lean(),
+      Follow.countDocuments({ following: meId, createdAt: { $gte: since } }),
+      Follow.aggregate([
+        { $match: { following: meId, createdAt: { $gte: since } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            followers: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+      Post.aggregate([
+        { $match: { author: meId, isHidden: { $ne: true }, createdAt: { $gte: since } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            views: { $sum: '$counts.views' },
+            likes: { $sum: '$counts.likes' },
+            posts: { $sum: 1 },
+          },
+        },
+        { $sort: { _id: 1 } },
+      ]),
+    ]);
+
+  if (!user) throw ApiError.unauthorized();
+  const agg = totalsAgg[0] || {
+    totalPosts: 0,
+    totalClips: 0,
+    totalViews: 0,
+    totalLikes: 0,
+    totalComments: 0,
+  };
+  const engagementRate =
+    agg.totalViews > 0
+      ? Number((((agg.totalLikes + agg.totalComments) / agg.totalViews) * 100).toFixed(1))
+      : 0;
+
+  const followByDay = new Map(dailyFollows.map((d) => [d._id, d.followers]));
+  const postByDay = new Map(dailyPostMetrics.map((d) => [d._id, d]));
+  const series = [];
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+
+  for (let i = days - 1; i >= 0; i -= 1) {
+    const dt = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+    const key = dt.toISOString().slice(0, 10);
+    const pDay = postByDay.get(key) || { views: 0, likes: 0, posts: 0 };
+    series.push({
+      date: key,
+      followers: followByDay.get(key) || 0,
+      views: pDay.views || 0,
+      likes: pDay.likes || 0,
+      posts: pDay.posts || 0,
+    });
+  }
+
+  res.json({
+    success: true,
+    data: {
+      days,
+      isCreator: Boolean(user.isCreator),
+      summary: {
+        totalPosts: agg.totalPosts,
+        totalClips: agg.totalClips,
+        totalViews: agg.totalViews,
+        totalLikes: agg.totalLikes,
+        totalComments: agg.totalComments,
+        engagementRate,
+        followers: user.counts?.followers || 0,
+        followersGained: followerGrowthPeriod,
+        reputation: user.reputation || 0,
+      },
+      series,
+      topPosts: topPosts.map((p) => ({
+        _id: p._id,
+        kind: p.kind,
+        content: p.content,
+        media: p.media || [],
+        game: p.game || null,
+        counts: p.counts || { views: 0, likes: 0, comments: 0 },
+        createdAt: p.createdAt,
+      })),
+    },
+  });
+});
+
 /** Compact user shape used in lists. */
 function toCard(u) {
   return {
@@ -732,6 +850,7 @@ export default {
   deleteMyAccount,
   getSuggestedUsers,
   getCreators,
+  getCreatorAnalytics,
   getUserAchievements,
   getUserCommunities,
   getUserActivity,

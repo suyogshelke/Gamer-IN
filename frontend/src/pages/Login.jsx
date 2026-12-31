@@ -104,6 +104,10 @@ export default function Login() {
 
           <div className="divider">new here?</div>
           <Link to="/register" className="btn btn-outline btn-block">Create an account</Link>
+          <div className="text-xs dim center mt-12">
+            <Link to="/privacy" className="dim">Privacy Policy</Link> ·{' '}
+            <Link to="/terms" className="dim">Terms of Service</Link>
+          </div>
         </div>
       </div>
     </div>

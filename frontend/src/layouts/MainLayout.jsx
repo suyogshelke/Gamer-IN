@@ -166,6 +166,12 @@ export default function MainLayout() {
               <span>Saved</span>
             </NavLink>
           )}
+          {isAuthed && user?.isCreator && (
+            <NavLink to="/creator-studio" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <span className="ico"><Icon name="sparkles" size={18} /></span>
+              <span>Creator Studio</span>
+            </NavLink>
+          )}
           <NavLink to={isAuthed ? '/profile' : '/login'} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
             <span className="ico"><Icon name="user" size={18} /></span>
             <span>Profile</span>

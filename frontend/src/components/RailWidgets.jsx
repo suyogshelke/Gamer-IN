@@ -101,6 +101,9 @@ export function RailFooter() {
     <div className="text-xs dim" style={{ padding: '4px 8px', lineHeight: 1.7 }}>
       <Link to="/explore" className="dim">Explore</Link> · <Link to="/games" className="dim">Games</Link> ·{' '}
       <Link to="/communities" className="dim">Communities</Link> · <Link to="/creators" className="dim">Creators</Link>
+      <div>
+        <Link to="/privacy" className="dim">Privacy Policy</Link> · <Link to="/terms" className="dim">Terms of Service</Link>
+      </div>
       <div className="mt-4">GameRIN — where gamers belong.</div>
     </div>
   );

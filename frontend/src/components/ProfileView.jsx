@@ -125,7 +125,14 @@ export default function ProfileView({ username, onEdit }) {
               </div>
               <div className="row gap-8 wrap" style={{ paddingBottom: 8, position: 'relative' }}>
                 {isSelf ? (
-                  <button className="btn btn-outline btn-sm" onClick={onEdit}>Edit profile</button>
+                  <>
+                    {user.isCreator && (
+                      <Link to="/creator-studio" className="btn btn-primary btn-sm">
+                        <Icon name="sparkles" size={14} /> Creator Studio
+                      </Link>
+                    )}
+                    <button className="btn btn-outline btn-sm" onClick={onEdit}>Edit profile</button>
+                  </>
                 ) : (
                   <>
                     {!user.isBlocked && (

@@ -8,6 +8,32 @@ import { COMMUNITY_TYPES, PLATFORMS, GENRES, POST_KINDS, REPUTATION } from '../u
 import { POST_POPULATE, decoratePosts } from '../services/feedService.js';
 import { recordActivity } from '../services/progressionService.js';
 import { getSafetySets } from '../services/safetyService.js';
+import { fileToUrl } from '../middleware/upload.js';
+import { removeUpload } from '../utils/files.js';
+
+async function checkCommunityManager(community, userId, userRole) {
+  if (!userId) return false;
+  if (userRole === 'admin') return true;
+  if (community.createdBy && String(community.createdBy?._id || community.createdBy) === String(userId)) {
+    return true;
+  }
+  const m = await CommunityMember.findOne({
+    community: community._id,
+    user: userId,
+    role: { $in: ['owner', 'moderator'] },
+  })
+    .select('_id')
+    .lean();
+  return Boolean(m);
+}
+
+async function assertCommunityManager(community, userId, userRole) {
+  if (!userId) throw ApiError.unauthorized();
+  const ok = await checkCommunityManager(community, userId, userRole);
+  if (!ok) {
+    throw ApiError.forbidden('Only community founders or moderators can manage this community');
+  }
+}
 
 /**
  * GET /api/communities
@@ -100,6 +126,8 @@ export const getCommunity = asyncHandler(async (req, res) => {
     .limit(10)
     .lean();
 
+  const canManage = await checkCommunityManager(community, req.userId, req.user?.role);
+
   res.json({
     success: true,
     data: {
@@ -107,6 +135,7 @@ export const getCommunity = asyncHandler(async (req, res) => {
         ...community.toObject(),
         isMember: Boolean(membership),
         myRole: membership?.role || null,
+        canManage,
       },
       moderators: moderators.map((m) => m.user).filter(Boolean),
     },
@@ -284,6 +313,93 @@ export const createCommunity = asyncHandler(async (req, res) => {
   });
 });
 
+/** PUT /api/communities/:slug/settings - Founder/mod edit rules, description & emoji. */
+export const updateCommunitySettings = asyncHandler(async (req, res) => {
+  const community = await findCommunity(req.params.slug);
+  await assertCommunityManager(community, req.userId, req.user?.role);
+
+  const { description, emoji, rules } = req.body;
+  if (description !== undefined) {
+    community.description = String(description || '').trim().slice(0, 1000);
+  }
+  if (emoji !== undefined) {
+    community.emoji = String(emoji || '').trim().slice(0, 8);
+  }
+  if (rules !== undefined) {
+    if (!Array.isArray(rules)) throw ApiError.badRequest('Rules must be a list');
+    community.rules = rules
+      .map((r) => String(r || '').trim().slice(0, 200))
+      .filter(Boolean)
+      .slice(0, 10);
+  }
+
+  await community.save();
+  res.json({ success: true, data: { community: { ...community.toObject(), canManage: true } } });
+});
+
+/** PUT /api/communities/:slug/banner  (multipart: banner) */
+export const updateCommunityBanner = asyncHandler(async (req, res) => {
+  if (!req.file) throw ApiError.badRequest('No banner image uploaded');
+  const community = await findCommunity(req.params.slug);
+  await assertCommunityManager(community, req.userId, req.user?.role);
+
+  const previous = community.banner;
+  community.banner = fileToUrl(req.file, 'banners');
+  await community.save();
+  if (previous) await removeUpload(previous);
+
+  res.json({ success: true, data: { banner: community.banner } });
+});
+
+/** DELETE /api/communities/:slug/banner */
+export const removeCommunityBanner = asyncHandler(async (req, res) => {
+  const community = await findCommunity(req.params.slug);
+  await assertCommunityManager(community, req.userId, req.user?.role);
+
+  const previous = community.banner;
+  community.banner = '';
+  await community.save();
+  if (previous) await removeUpload(previous);
+
+  res.json({ success: true, data: { banner: '' } });
+});
+
+/** PUT /api/communities/:slug/pins/:postId */
+export const pinCommunityPost = asyncHandler(async (req, res) => {
+  const community = await findCommunity(req.params.slug);
+  await assertCommunityManager(community, req.userId, req.user?.role);
+
+  if (!mongoose.isValidObjectId(req.params.postId)) throw ApiError.badRequest('Invalid post id');
+  const post = await Post.findOne({ _id: req.params.postId, community: community._id, isHidden: { $ne: true } });
+  if (!post) throw ApiError.notFound('Post not found in this community');
+
+  if (!post.isPinned) {
+    const pinnedCount = await Post.countDocuments({ community: community._id, isPinned: true, isHidden: { $ne: true } });
+    if (pinnedCount >= 3) {
+      throw ApiError.badRequest('You can pin up to 3 posts per community. Unpin one first.');
+    }
+    post.isPinned = true;
+    await post.save();
+  }
+
+  res.json({ success: true, data: { postId: String(post._id), isPinned: true } });
+});
+
+/** DELETE /api/communities/:slug/pins/:postId */
+export const unpinCommunityPost = asyncHandler(async (req, res) => {
+  const community = await findCommunity(req.params.slug);
+  await assertCommunityManager(community, req.userId, req.user?.role);
+
+  if (!mongoose.isValidObjectId(req.params.postId)) throw ApiError.badRequest('Invalid post id');
+  const post = await Post.findOne({ _id: req.params.postId, community: community._id });
+  if (!post) throw ApiError.notFound('Post not found in this community');
+
+  post.isPinned = false;
+  await post.save();
+
+  res.json({ success: true, data: { postId: String(post._id), isPinned: false } });
+});
+
 /** Accept either a slug or an ObjectId. */
 async function findCommunity(slugOrId) {
   const key = String(slugOrId || '');
@@ -303,4 +419,9 @@ export default {
   joinCommunity,
   leaveCommunity,
   createCommunity,
+  updateCommunitySettings,
+  updateCommunityBanner,
+  removeCommunityBanner,
+  pinCommunityPost,
+  unpinCommunityPost,
 };
